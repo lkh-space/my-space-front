@@ -110,4 +110,57 @@ describe('VersionBadge Component', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('팝오버에 Backend Core API와 AI Workspace Engine이 모두 렌더링되어야 한다', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === '/version') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: 'my-space-frontend',
+            version: '0.1.0',
+          }),
+        });
+      }
+      if (url === '/api/v1/ai/version') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@my-space/ai',
+            version: '0.1.0',
+            gitBranch: 'main',
+            gitCommit: '0ea8c59',
+          }),
+        });
+      }
+      if (url === '/api/v1/version') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: '@my-space/api',
+            version: '0.1.0',
+            gitBranch: 'main',
+            gitCommit: '586e4d3',
+          }),
+        });
+      }
+      return Promise.reject(new Error('Unknown url'));
+    });
+
+    render(<VersionBadge />);
+
+    await waitFor(() => {
+      expect(screen.getByText('v0.1.0')).toBeTruthy();
+    });
+
+    const chip = screen.getByRole('button', { name: /시스템 버전 확인/ });
+    fireEvent.click(chip);
+
+    expect(screen.getByText('Backend Core API')).toBeTruthy();
+    expect(screen.getByText('AI Workspace Engine')).toBeTruthy();
+    expect(screen.getByText('/api/v1/ai/version')).toBeTruthy();
+  });
 });

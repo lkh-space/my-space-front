@@ -11,4 +11,10 @@ export const DEFAULT_SERVICE_REGISTRY: ServiceEndpointConfig[] = [
     endpoint: '/api/v1/version',
     isCritical: true,
   },
+  {
+    id: 'backend-ai',
+    name: 'AI Workspace Engine',
+    endpoint: '/api/v1/ai/version',
+    isCritical: false,
+  },
 ];

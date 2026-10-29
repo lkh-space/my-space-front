@@ -172,6 +172,7 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
                     }`}
                   />
                   <span className="version-service-title">{service.name}</span>
+                  <span className="version-service-endpoint">{service.endpoint}</span>
                 </div>
 
                 <span
@@ -243,7 +244,9 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
       {/* Popover Footer */}
       <div className="version-popover-footer">
         <span className="version-footer-note">
-          API Endpoint: {backendServices[0]?.endpoint || '/api/v1/version'}
+          {backendServices.length > 1
+            ? `${backendServices.length} Backend Services Monitored`
+            : `API Endpoint: ${backendServices[0]?.endpoint || '/api/v1/version'}`}
         </span>
 
         <button

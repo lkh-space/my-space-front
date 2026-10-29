@@ -98,8 +98,12 @@ export const DEFAULT_SERVICE_REGISTRY: ServiceEndpointConfig[] = [
     endpoint: '/api/v1/version',
     isCritical: true,
   },
-  // 추후 추가 예시:
-  // { id: 'auth-service', name: 'Auth Daemon', endpoint: '/api/v1/auth/version' },
+  {
+    id: 'backend-ai',
+    name: 'AI Workspace Engine',
+    endpoint: '/api/v1/ai/version',
+    isCritical: false,
+  },
 ];
 ```
 
@@ -120,16 +124,27 @@ export const DEFAULT_SERVICE_REGISTRY: ServiceEndpointConfig[] = [
   }
   ```
 
-### 5.2. 백엔드 서비스 버전 (`GET /api/v1/version`)
-* **응답 규격 (HTTP 200)**:
+### 5.2. 백엔드 서비스 버전
+* **Backend Core API (`GET /api/v1/version`)**:
   ```json
   {
-    "name": "my-space-backend",
-    "version": "0.0.1",
+    "name": "@my-space/api",
+    "version": "0.1.0",
     "gitBranch": "main",
     "gitCommit": "586e4d3",
     "buildTime": "2026-10-04T08:02:37Z",
-    "env": "production"
+    "env": "development"
+  }
+  ```
+* **AI Workspace Engine (`GET /api/v1/ai/version`)**:
+  ```json
+  {
+    "name": "@my-space/ai",
+    "version": "0.1.0",
+    "gitBranch": "main",
+    "gitCommit": "0ea8c59",
+    "buildTime": "2026-10-28T14:07:41Z",
+    "env": "development"
   }
   ```
 * **연결 실패 시 (네트워크 오류 / 5xx / 타임아웃)**:

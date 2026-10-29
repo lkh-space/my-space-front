@@ -539,6 +539,17 @@
   color: var(--on-surface, #e3e1ec);
 }
 
+.version-service-endpoint {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 10px;
+  color: var(--on-surface-variant, #8c909f);
+  background-color: var(--surface-container-high, #292931);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm, 2px);
+  margin-left: 6px;
+  opacity: 0.85;
+}
+
 .version-badge-tag {
   font-family: var(--font-mono, 'JetBrains Mono', monospace);
   font-size: 10px;
