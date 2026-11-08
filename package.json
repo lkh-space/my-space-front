@@ -7,6 +7,9 @@
     "build": "nx build @my-space-front/web",
     "lint": "nx lint @my-space-front/web",
     "test": "nx test @my-space-front/web --run",
+    "test:cov": "nx test @my-space-front/web --run --coverage",
+    "sonar": "node --use-system-ca scripts/sonar-scan.mjs",
+    "sonar:cov": "pnpm run test:cov && pnpm run sonar",
     "typecheck": "nx typecheck @my-space-front/web",
     "storybook": "nx storybook @my-space-front/web",
     "build-storybook": "nx build-storybook @my-space-front/web"
@@ -39,6 +42,7 @@
     "@nx/vitest": "23.2.1",
     "@nx/web": "23.2.1",
     "@nx/workspace": "23.2.1",
+    "@sonar/scan": "^5.0.2",
     "@storybook/react": "^10.5.0",
     "@storybook/react-vite": "^10.5.0",
     "@swc/cli": "~0.8.1",
