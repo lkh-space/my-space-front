@@ -55,3 +55,4 @@ vitest.config.*.timestamp*
 !**/.env.example
 
 storybook-static
+*.cdx.json

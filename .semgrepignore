@@ -1,0 +1,18 @@
+# Tests & Specs
+*.spec.ts
+*.spec.tsx
+*.test.ts
+*.test.tsx
+**/tests/**
+**/__tests__/**
+
+# Storybook
+*.stories.ts
+*.stories.tsx
+.storybook/**
+
+# Build artifacts & Coverage
+dist/**
+coverage/**
+.scannerwork/**
+.nx/**

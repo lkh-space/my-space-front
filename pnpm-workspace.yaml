@@ -6,3 +6,7 @@ allowBuilds:
   nx: true
   '@swc/core': false
   esbuild: false
+
+overrides:
+  katex: '^0.19.1'
+
