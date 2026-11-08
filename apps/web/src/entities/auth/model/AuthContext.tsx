@@ -54,7 +54,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   useEffect(() => {
     // initialUser가 제공되지 않았을 때만 마운트 시 API 조회
     if (initialUser === null && initialLoading === undefined) {
-      loadUser();
+      void loadUser();
     }
   }, [initialUser, initialLoading, loadUser]);
 

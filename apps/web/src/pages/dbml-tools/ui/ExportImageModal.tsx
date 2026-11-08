@@ -41,8 +41,10 @@ export const ExportImageModal: React.FC<ExportImageModalProps> = ({
       aria-labelledby="export-image-modal-title"
     >
       <div
+        role="presentation"
         className="dbml-modal-card export-modal"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
         <div className="dbml-modal-header">
@@ -68,7 +70,7 @@ export const ExportImageModal: React.FC<ExportImageModalProps> = ({
         <div className="dbml-modal-body export-modal-body">
           {/* Format Selection Section */}
           <div className="export-section">
-            <label className="export-section-label">1. 파일 포맷 선택</label>
+            <span className="export-section-label">1. 파일 포맷 선택</span>
             <div className="export-format-grid">
               {/* SVG Option */}
               <button
@@ -131,7 +133,7 @@ export const ExportImageModal: React.FC<ExportImageModalProps> = ({
           {/* Scale / Resolution Section */}
           <div className="export-section">
             <div className="export-section-header">
-              <label className="export-section-label">2. 해상도 배율 선택</label>
+              <span className="export-section-label">2. 해상도 배율 선택</span>
               {selectedFormat === 'svg' && (
                 <span className="export-hint">SVG는 벡터 포맷으로 해상도 제한 없이 항상 선명합니다.</span>
               )}

@@ -37,6 +37,8 @@ export const TableCard: React.FC<TableCardProps> = React.memo(({
 
   return (
     <div
+      role="region"
+      aria-label={`Table ${table.name}`}
       style={{
         position: 'absolute',
         left: table.x || 0,

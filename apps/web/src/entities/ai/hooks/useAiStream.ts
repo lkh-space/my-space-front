@@ -595,7 +595,7 @@ export function useAiStream() {
 
           // 백엔드로 전송: 클라이언트에서 실제 인식된 텍스트가 있으므로 textQuery만 전송하여
           // 백엔드의 MockSttProvider('Compare local OPFS...')를 타지 않고 실제 질의로 처리합니다.
-          triggerResponseStream({
+          void triggerResponseStream({
             textQuery: finalQuery,
             existingUserMsgId: userMsgId || undefined,
           });
@@ -628,7 +628,7 @@ export function useAiStream() {
     (query: string) => {
       const trimmed = query.trim();
       if (!trimmed) return;
-      triggerResponseStream({ textQuery: trimmed });
+      void triggerResponseStream({ textQuery: trimmed });
     },
     [triggerResponseStream]
   );

@@ -57,7 +57,7 @@ export function useAssetUpload({ onInsertMarkdown }: UseAssetUploadOptions) {
           const file = items[i].getAsFile();
           if (file) {
             e.preventDefault();
-            processAndUploadFile(file);
+            void processAndUploadFile(file);
             break;
           }
         }
@@ -74,7 +74,7 @@ export function useAssetUpload({ onInsertMarkdown }: UseAssetUploadOptions) {
       for (let i = 0; i < files.length; i++) {
         if (files[i].type.startsWith('image/')) {
           e.preventDefault();
-          processAndUploadFile(files[i]);
+          void processAndUploadFile(files[i]);
           break;
         }
       }

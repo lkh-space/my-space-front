@@ -20,24 +20,39 @@ export function convertSqlToDbml(sql: string): SqlToDbmlResult {
   cleanSql = cleanSql.replace(/(--|#)[^\n]*/g, '');
 
   // 2. CREATE DATABASE, USE, DROP DATABASE, CREATE SCHEMA, SET 등 비-테이블 쿼리 필터링/무시
-  cleanSql = cleanSql.replace(/\bCREATE\s+(?:DATABASE|SCHEMA)\s+[^;]+;/gi, '');
-  cleanSql = cleanSql.replace(/\bDROP\s+(?:DATABASE|SCHEMA)\s+[^;]+;/gi, '');
-  cleanSql = cleanSql.replace(/\bALTER\s+(?:DATABASE|SCHEMA)\s+[^;]+;/gi, '');
-  cleanSql = cleanSql.replace(/\bUSE\s+[^;]+;/gi, '');
-  cleanSql = cleanSql.replace(/\bSET\s+[^;]+;/gi, '');
+  cleanSql = cleanSql.replace(/\bCREATE\s+(?:DATABASE|SCHEMA)\b[^;]*;/gi, '');
+  cleanSql = cleanSql.replace(/\bDROP\s+(?:DATABASE|SCHEMA)\b[^;]*;/gi, '');
+  cleanSql = cleanSql.replace(/\bALTER\s+(?:DATABASE|SCHEMA)\b[^;]*;/gi, '');
+  cleanSql = cleanSql.replace(/\bUSE\b[^;]*;/gi, '');
+  cleanSql = cleanSql.replace(/\bSET\b[^;]*;/gi, '');
 
   // 3. CREATE TABLE 구문 추출
   // 형식: CREATE TABLE [IF NOT EXISTS] [schema.]table_name ( body ) [table_options];
-  const tableRegex =
-    /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`]?([a-zA-Z0-9_]+)["`]?\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(([\s\S]*?)\)(?:\s*ENGINE\s*=\s*[^;]+|\s*DEFAULT\s+CHARSET\s*=\s*[^;]+|\s*COLLATE\s*=\s*[^;]+)*;/gi;
+  const createTableHeadRegex =
+    /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`]?([a-zA-Z0-9_]+)["`]?\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(/gi;
 
   const dbmlTables: string[] = [];
   const relationships: string[] = [];
   let match: RegExpExecArray | null;
 
-  while ((match = tableRegex.exec(cleanSql)) !== null) {
+  while ((match = createTableHeadRegex.exec(cleanSql)) !== null) {
     const tableName = match[2];
-    const body = match[3];
+    const startIndex = match.index + match[0].length;
+    let depth = 1;
+    let endIndex = startIndex;
+    for (let i = startIndex; i < cleanSql.length; i++) {
+      if (cleanSql[i] === '(') {
+        depth++;
+      } else if (cleanSql[i] === ')') {
+        depth--;
+        if (depth === 0) {
+          endIndex = i;
+          break;
+        }
+      }
+    }
+    const body = cleanSql.slice(startIndex, endIndex);
+    createTableHeadRegex.lastIndex = endIndex + 1;
 
     const lines = body.split('\n');
     const fieldLines: string[] = [];

@@ -257,6 +257,8 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
                 return (
                   <div
                     key={rev.id}
+                    role="button"
+                    tabIndex={0}
                     className={`p-2.5 rounded border transition-colors cursor-pointer text-label-sm font-label-sm ${
                       isV2
                         ? 'bg-surface-container-high border-primary'
@@ -268,6 +270,15 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
                       if (selectedV2 !== rev.version) {
                         setSelectedV1(selectedV2);
                         setSelectedV2(rev.version);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (selectedV2 !== rev.version) {
+                          setSelectedV1(selectedV2);
+                          setSelectedV2(rev.version);
+                        }
                       }
                     }}
                   >
@@ -298,7 +309,7 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
                       disabled={isRestoring}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleRestore(rev.version);
+                        void handleRestore(rev.version);
                       }}
                       className="mt-2 w-full py-1 rounded bg-surface-container hover:bg-surface-container-highest text-on-surface hover:text-white text-[10px] font-medium transition-colors flex items-center justify-center gap-1 border border-outline-variant"
                     >

@@ -234,6 +234,8 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
       {/* Interactive Dot-Grid Canvas with Panning & Zoom */}
       <div
         ref={containerRef}
+        role="region"
+        aria-label="ERD Canvas Viewport"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}

@@ -16,7 +16,7 @@ export function parseDbml(content: string): ParsedSchema {
     // 1. 주석 제거 (블록 주석 /* */ 및 한줄 주석 //, --)
     const cleaned = content
       .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/(?:\/\/|--).*$/gm, '');
+      .replace(/(?:\/\/|--)[^\r\n]*/g, '');
 
     // 2. Table 블록 중괄호 매칭 파싱
     // Table <name> [as <alias>] [<settings>] {
@@ -79,28 +79,63 @@ export function parseDbml(content: string): ParsedSchema {
       }
     }
 
-    // 3. 독립 Ref 구문 매칭: Ref [name]?: <table>.<col> (<|>|-|<>) <table>.<col>
-    const refRegex =
-      /Ref(?:\s+[a-zA-Z0-9_".-]+)?\s*:\s*([a-zA-Z0-9_".-]+)\.([a-zA-Z0-9_".-]+)\s*([><-]|<>)\s*([a-zA-Z0-9_".-]+)\.([a-zA-Z0-9_".-]+)/gi;
-    let refMatch: RegExpExecArray | null;
+    // 3. 독립 Ref 구문 파싱: Ref [name]?: <table>.<col> (<|>|-|<>) <table>.<col>
+    for (const rawLine of cleaned.split('\n')) {
+      const line = rawLine.trim();
+      if (!line.toLowerCase().startsWith('ref')) continue;
+      const colonIdx = line.indexOf(':');
+      if (colonIdx === -1) continue;
+      const refBody = line.substring(colonIdx + 1).trim();
 
-    while ((refMatch = refRegex.exec(cleaned)) !== null) {
-      const [, sourceTable, sourceCol, relType, targetTable, targetCol] = refMatch;
-      const cleanSourceTable = sourceTable.replace(/["']/g, '').trim();
-      const cleanSourceCol = sourceCol.replace(/["']/g, '').trim();
-      const cleanTargetTable = targetTable.replace(/["']/g, '').trim();
-      const cleanTargetCol = targetCol.replace(/["']/g, '').trim();
+      let relType: '>' | '<' | '-' | '<>' | null = null;
+      let leftSide = '';
+      let rightSide = '';
 
-      const id = `${cleanSourceTable}.${cleanSourceCol}-${cleanTargetTable}.${cleanTargetCol}`;
-      if (!relationships.some((r) => r.id === id)) {
-        relationships.push({
-          id,
-          sourceTable: cleanSourceTable,
-          sourceColumn: cleanSourceCol,
-          targetTable: cleanTargetTable,
-          targetColumn: cleanTargetCol,
-          relationType: relType as '>' | '<' | '-' | '<>',
-        });
+      if (refBody.includes('<>')) {
+        relType = '<>';
+        const parts = refBody.split('<>');
+        leftSide = parts[0].trim();
+        rightSide = parts.slice(1).join('<>').trim();
+      } else if (refBody.includes('>')) {
+        relType = '>';
+        const parts = refBody.split('>');
+        leftSide = parts[0].trim();
+        rightSide = parts.slice(1).join('>').trim();
+      } else if (refBody.includes('<')) {
+        relType = '<';
+        const parts = refBody.split('<');
+        leftSide = parts[0].trim();
+        rightSide = parts.slice(1).join('<').trim();
+      } else if (refBody.includes('-')) {
+        relType = '-';
+        const parts = refBody.split('-');
+        leftSide = parts[0].trim();
+        rightSide = parts.slice(1).join('-').trim();
+      }
+
+      if (relType && leftSide && rightSide) {
+        const leftParts = leftSide.split('.');
+        const rightParts = rightSide.split('.');
+        if (leftParts.length === 2 && rightParts.length === 2) {
+          const cleanSourceTable = leftParts[0].replace(/["']/g, '').trim();
+          const cleanSourceCol = leftParts[1].replace(/["']/g, '').trim();
+          const cleanTargetTable = rightParts[0].replace(/["']/g, '').trim();
+          const cleanTargetCol = rightParts[1].replace(/["']/g, '').trim();
+
+          if (cleanSourceTable && cleanSourceCol && cleanTargetTable && cleanTargetCol) {
+            const id = `${cleanSourceTable}.${cleanSourceCol}-${cleanTargetTable}.${cleanTargetCol}`;
+            if (!relationships.some((r) => r.id === id)) {
+              relationships.push({
+                id,
+                sourceTable: cleanSourceTable,
+                sourceColumn: cleanSourceCol,
+                targetTable: cleanTargetTable,
+                targetColumn: cleanTargetCol,
+                relationType: relType,
+              });
+            }
+          }
+        }
       }
     }
 
@@ -191,18 +226,49 @@ function parseTableFields(
     }
 
     // 인라인 주석 제거 및 후행 쉼표(,), 세미콜론(;) 정리
-    trimmed = trimmed.replace(/(?:\/\/|--).*$/, '').trim();
-    trimmed = trimmed.replace(/[,;]+$/, '').trim();
+    const slashIdx = trimmed.indexOf('//');
+    const dashIdx = trimmed.indexOf('--');
+    let commentIdx = -1;
+    if (slashIdx !== -1 && dashIdx !== -1) {
+      commentIdx = Math.min(slashIdx, dashIdx);
+    } else if (slashIdx !== -1) {
+      commentIdx = slashIdx;
+    } else if (dashIdx !== -1) {
+      commentIdx = dashIdx;
+    }
+    if (commentIdx !== -1) {
+      trimmed = trimmed.substring(0, commentIdx).trim();
+    }
+
+    while (trimmed.endsWith(',') || trimmed.endsWith(';')) {
+      trimmed = trimmed.slice(0, -1).trim();
+    }
     if (!trimmed) continue;
 
     // 컬럼 설정 분리: column_def [settings]
     let colDef = trimmed;
     let settingsStr = '';
 
-    const bracketMatch = trimmed.match(/^(.*?)\s*\[(.*)\]\s*$/);
-    if (bracketMatch && bracketMatch[2].trim()) {
-      colDef = bracketMatch[1].trim();
-      settingsStr = bracketMatch[2].trim();
+    if (trimmed.endsWith(']')) {
+      let depth = 0;
+      let matchedOpen = -1;
+      for (let i = trimmed.length - 1; i >= 0; i--) {
+        if (trimmed[i] === ']') depth++;
+        else if (trimmed[i] === '[') {
+          depth--;
+          if (depth === 0) {
+            matchedOpen = i;
+            break;
+          }
+        }
+      }
+      if (matchedOpen > 0) {
+        const potentialSettings = trimmed.slice(matchedOpen + 1, trimmed.length - 1).trim();
+        if (potentialSettings.length > 0) {
+          colDef = trimmed.slice(0, matchedOpen).trim();
+          settingsStr = potentialSettings;
+        }
+      }
     }
 
     if (!colDef) continue;
@@ -213,7 +279,7 @@ function parseTableFields(
     let colName = '';
     let colType = '';
 
-    const quotedNameMatch = colDef.match(/^(?:"([^"]+)"|'([^']+)'|`([^`]+)`)\s*(.*)$/);
+    const quotedNameMatch = colDef.match(/^(?:"([^"]+)"|'([^']+)'|`([^`]+)`)(?:[ \t]+(\S.*))?$/);
     if (quotedNameMatch) {
       colName = quotedNameMatch[1] || quotedNameMatch[2] || quotedNameMatch[3] || '';
       colType = (quotedNameMatch[4] || '').trim();

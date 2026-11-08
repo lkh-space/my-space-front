@@ -47,21 +47,27 @@ graph TD
  */
 export function extractTitleFromContent(md: string): string {
   if (!md) return '';
-  // 1. Frontmatter의 title 속성 우선 추출 (줄바꿈 제외)
+  // 1. Frontmatter의 title 속성 우선 추출
   const fmMatch = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (fmMatch) {
-    const titleMatch = fmMatch[1].match(/^title:[ \t]*([^\r\n]+)$/m);
-    if (titleMatch) {
-      const parsed = titleMatch[1].trim().replace(/^['"]|['"]$/g, '');
-      if (parsed) return parsed;
+    const lines = fmMatch[1].split(/\r?\n/);
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (trimmed.startsWith('title:')) {
+        const val = trimmed.slice(6).trim().replace(/^['"]|['"]$/g, '');
+        if (val) return val;
+      }
     }
   }
   // 2. Frontmatter 외부 본문 첫 번째 # 헤딩 추출
   const bodyWithoutFm = fmMatch ? md.slice(fmMatch[0].length) : md;
-  const headingMatch = bodyWithoutFm.match(/^#\s+([^\r\n]+)$/m);
-  if (headingMatch) {
-    const parsed = headingMatch[1].trim();
-    if (parsed) return parsed;
+  const lines = bodyWithoutFm.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith('#') && !trimmed.startsWith('##')) {
+      const heading = trimmed.replace(/^#+[ \t]*/, '').trim();
+      if (heading) return heading;
+    }
   }
   return '';
 }
@@ -74,34 +80,45 @@ export function extractTagsFromContent(md: string): string[] {
   const fmMatch = md.trimStart().match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!fmMatch) return [];
 
-  // 1. tags: [tag1, tag2] 형태 매칭
-  const inlineMatch = fmMatch[1].match(/^[ \t]*tags:[ \t]*\[(.*?)\]/m);
-  if (inlineMatch) {
-    return inlineMatch[1]
-      .split(',')
-      .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
-      .filter(Boolean);
+  const lines = fmMatch[1].split(/\r?\n/);
+  const tags: string[] = [];
+  let inListTags = false;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith('tags:')) {
+      const afterColon = trimmed.slice(5).trim();
+      if (afterColon.startsWith('[') && afterColon.endsWith(']')) {
+        // 1. tags: [tag1, tag2]
+        return afterColon
+          .slice(1, -1)
+          .split(',')
+          .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
+          .filter(Boolean);
+      }
+      if (afterColon.length === 0) {
+        // 2. tags: (다음 줄부터 리스트)
+        inListTags = true;
+        continue;
+      }
+      // 3. tags: tag1, tag2 (단일 줄)
+      return afterColon
+        .split(',')
+        .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
+        .filter(Boolean);
+    }
+
+    if (inListTags) {
+      if (trimmed.startsWith('-')) {
+        const tag = trimmed.slice(1).trim().replace(/^['"]|['"]$/g, '').replace(/^#/, '');
+        if (tag) tags.push(tag);
+      } else if (trimmed) {
+        break; // 다른 속성 시작
+      }
+    }
   }
 
-  // 2. tags:\n  - tag1\n  - tag2 리스트 형태 매칭
-  const listMatch = fmMatch[1].match(/^[ \t]*tags:[ \t]*\r?\n((?:[ \t]*-[ \t]*[^\r\n]+\r?\n?)+)/m);
-  if (listMatch) {
-    return listMatch[1]
-      .split(/\r?\n/)
-      .map((line) => line.replace(/^[ \t]*-[ \t]*/, '').trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
-      .filter(Boolean);
-  }
-
-  // 3. tags: tag1, tag2 단일 줄 매칭
-  const simpleMatch = fmMatch[1].match(/^[ \t]*tags:[ \t]*([^\r\n[]+)$/m);
-  if (simpleMatch) {
-    return simpleMatch[1]
-      .split(',')
-      .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
-      .filter(Boolean);
-  }
-
-  return [];
+  return tags;
 }
 
 /**
@@ -116,22 +133,38 @@ export function updateFrontmatterTagsInContent(content: string, newTags: string[
   if (fmMatch) {
     const fullFm = fmMatch[0];
     const innerFm = fmMatch[1];
+    const lines = innerFm.split(/\r?\n/);
+    const resultLines: string[] = [];
+    let hasTags = false;
+    let skippingList = false;
 
-    let newInnerFm: string;
-    // 1. 기존 inline tags: [ ... ] 또는 single-line tags: ... 치환
-    if (/^[ \t]*tags:[ \t]*(\[.*?\]|[^\r\n]+)/m.test(innerFm)) {
-      newInnerFm = innerFm.replace(/^[ \t]*tags:[ \t]*(\[.*?\]|[^\r\n]+)/m, tagsStr);
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (trimmed.startsWith('tags:')) {
+        hasTags = true;
+        resultLines.push(tagsStr);
+        if (trimmed.slice(5).trim() === '') {
+          skippingList = true;
+        }
+        continue;
+      }
+
+      if (skippingList) {
+        if (trimmed.startsWith('-')) {
+          continue;
+        }
+        skippingList = false;
+      }
+
+      resultLines.push(rawLine);
     }
-    // 2. 기존 multi-line tags:\n  - ... 치환
-    else if (/^[ \t]*tags:[ \t]*\r?\n((?:[ \t]*-[ \t]*[^\r\n]+\r?\n?)+)/m.test(innerFm)) {
-      newInnerFm = innerFm.replace(/^[ \t]*tags:[ \t]*\r?\n((?:[ \t]*-[ \t]*[^\r\n]+\r?\n?)+)/m, `${tagsStr}\n`);
-    }
-    // 3. 기존 Frontmatter에 tags 항목이 없는 경우: Frontmatter 맨 위에 추가
-    else {
-      newInnerFm = `${tagsStr}\n${innerFm}`;
+
+    if (!hasTags) {
+      resultLines.unshift(tagsStr);
     }
 
     const newline = content.includes('\r\n') ? '\r\n' : '\n';
+    const newInnerFm = resultLines.join(newline);
     const newFullFm = `---${newline}${newInnerFm.trim()}${newline}---`;
     return `${leadingWhitespace}${trimmedStart.replace(fullFm, newFullFm)}`;
   }
@@ -464,12 +497,16 @@ export const MarkdownEditorView: React.FC = () => {
                 className="px-2 py-0.5 rounded bg-surface-container-high border border-outline-variant text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1"
               >
                 <span>#{t}</span>
-                <span
-                  className="material-symbols-outlined text-[11px] cursor-pointer hover:text-error"
+                <button
+                  type="button"
+                  aria-label={`태그 #${t} 삭제`}
+                  className="p-0 border-0 bg-transparent text-inherit cursor-pointer hover:text-error flex items-center"
                   onClick={() => handleRemoveTag(t)}
                 >
-                  close
-                </span>
+                  <span className="material-symbols-outlined text-[11px]">
+                    close
+                  </span>
+                </button>
               </span>
             ))}
 
@@ -483,7 +520,7 @@ export const MarkdownEditorView: React.FC = () => {
             {isAddingTag ? (
               <input
                 type="text"
-                autoFocus
+                ref={(el) => el?.focus()}
                 value={newTagInput}
                 onChange={(e) => setNewTagInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -605,6 +642,9 @@ export const MarkdownEditorView: React.FC = () => {
 
         {/* Resizer Splitter Bar */}
         <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="좌우 크기 조절"
           onMouseDown={handleMouseDown}
           className="editor-splitter-divider"
           title="좌우 크기 조절"
@@ -683,12 +723,16 @@ export const MarkdownEditorView: React.FC = () => {
           isOpen={isHistoryModalOpen}
           onClose={() => setIsHistoryModalOpen(false)}
           onRestoreSuccess={() => {
-            fetchDocument(id).then((doc) => {
-              setTitle(doc.title || 'Untitled');
-              setContent(doc.content);
-              setDebouncedPreviewContent(doc.content);
-              setCurrentVersion(doc.currentVersion);
-            });
+            void fetchDocument(id)
+              .then((doc) => {
+                setTitle(doc.title || 'Untitled');
+                setContent(doc.content);
+                setDebouncedPreviewContent(doc.content);
+                setCurrentVersion(doc.currentVersion);
+              })
+              .catch((err) => {
+                console.error('Failed to reload document after restore:', err);
+              });
           }}
         />
       )}

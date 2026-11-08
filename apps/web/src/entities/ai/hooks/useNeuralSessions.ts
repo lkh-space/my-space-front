@@ -14,28 +14,32 @@ export function useNeuralSessions(onSessionReset?: () => void) {
   // 세션 목록 초기 로드 (세션이 비어있는 경우 백엔드에 초기 세션 자동 생성)
   useEffect(() => {
     let isMounted = true;
-    fetchNeuralSessions().then(async (fetched) => {
-      if (!isMounted) return;
-      if (fetched && fetched.length > 0) {
-        setSessions(fetched);
-        setActiveSessionId((prev) => {
-          const nextId = !fetched.some((s) => s.id === prev) ? fetched[0].id : prev;
-          currentSessionIdRef.current = nextId;
-          return nextId;
-        });
-      } else {
-        try {
-          const created = await createNeuralSession('Neural Stream Diagnostic Session');
-          if (isMounted) {
-            setSessions([created]);
-            setActiveSessionId(created.id);
-            currentSessionIdRef.current = created.id;
+    void fetchNeuralSessions()
+      .then(async (fetched) => {
+        if (!isMounted) return;
+        if (fetched && fetched.length > 0) {
+          setSessions(fetched);
+          setActiveSessionId((prev) => {
+            const nextId = !fetched.some((s) => s.id === prev) ? fetched[0].id : prev;
+            currentSessionIdRef.current = nextId;
+            return nextId;
+          });
+        } else {
+          try {
+            const created = await createNeuralSession('Neural Stream Diagnostic Session');
+            if (isMounted) {
+              setSessions([created]);
+              setActiveSessionId(created.id);
+              currentSessionIdRef.current = created.id;
+            }
+          } catch (e) {
+            console.warn('초기 세션 생성 실패:', e);
           }
-        } catch (e) {
-          console.warn('초기 세션 생성 실패:', e);
         }
-      }
-    });
+      })
+      .catch((err) => {
+        console.error('Failed to fetch neural sessions:', err);
+      });
 
     return () => {
       isMounted = false;

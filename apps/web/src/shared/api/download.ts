@@ -24,7 +24,13 @@ export function sanitizeFilename(
   cleaned = cleaned.replace(/[\\/:*?"<>|\x00-\x1f\x80-\x9f]/g, '_');
 
   // 4. 앞뒤 특수문자 및 연속 언더스코어 정리
-  cleaned = cleaned.replace(/^_+|_+$/g, '').trim();
+  while (cleaned.startsWith('_')) {
+    cleaned = cleaned.slice(1);
+  }
+  while (cleaned.endsWith('_')) {
+    cleaned = cleaned.slice(0, -1);
+  }
+  cleaned = cleaned.trim();
 
   // 정제 후 빈 문자열이거나 마침표만 남은 경우 fallback 반환
   if (!cleaned || cleaned === '.') {

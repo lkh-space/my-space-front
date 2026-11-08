@@ -16,7 +16,15 @@ export const DocumentCardItem: React.FC<DocumentCardItemProps> = React.memo(
     const { t } = useTranslation();
     return (
       <div
+        role="button"
+        tabIndex={0}
         onClick={() => onSelect(doc.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(doc.id);
+          }
+        }}
         className={`group relative rounded border p-3 cursor-pointer transition-colors ${
           isSelected
             ? 'border-primary/50 bg-surface-container ring-1 ring-primary/20'

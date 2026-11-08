@@ -39,6 +39,8 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
   return (
     <div className="folder-tree-node flex flex-col">
       <div
+        role="button"
+        tabIndex={0}
         className={`group flex items-center justify-between px-1.5 py-1 rounded text-body-sm font-body-sm cursor-pointer transition-colors ${
           isSelected
             ? 'bg-surface-container-high text-on-surface font-medium'
@@ -46,6 +48,12 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
         }`}
         style={{ paddingLeft: `${Math.max(6, level * 14 + 6)}px` }}
         onClick={() => onSelectFolder(node.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelectFolder(node.id);
+          }
+        }}
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
           {hasChildren ? (
@@ -146,8 +154,9 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
   return (
     <div className="folder-tree-container flex flex-col space-y-0.5">
       {/* 1. All Documents Shortcut */}
-      <div
-        className={`flex items-center gap-1.5 px-2 py-1 rounded text-body-sm font-body-sm cursor-pointer transition-colors ${
+      <button
+        type="button"
+        className={`w-full text-left flex items-center gap-1.5 px-2 py-1 rounded text-body-sm font-body-sm cursor-pointer transition-colors border-0 bg-transparent ${
           selectedFolderId === undefined || selectedFolderId === null
             ? 'bg-surface-container-high text-on-surface font-medium'
             : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
@@ -160,7 +169,7 @@ export const FolderTree: React.FC<FolderTreeProps> = ({
         <span className="font-medium">
           {t('markdownDocs.sidebar.allDocuments')}
         </span>
-      </div>
+      </button>
 
       {/* 2. Hierarchical Folders */}
       {folders.map((folder) => (

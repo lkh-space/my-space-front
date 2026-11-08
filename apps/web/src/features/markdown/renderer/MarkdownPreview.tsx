@@ -250,11 +250,10 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
             // DOMPurify 살균 시 HTML_INTEGRATION_POINTS: { foreignobject: true } 필수!
             // 이 설정이 있어야 foreignObject 내부 div, span, p 텍스트가 삭제되지 않고 온전히 보존됩니다.
             const sanitizedSvg = DOMPurify.sanitize(svg, {
+              USE_PROFILES: { svg: true, html: true },
               ADD_TAGS: [
                 'foreignobject',
                 'foreignObject',
-                'style',
-                'svg',
                 'g',
                 'rect',
                 'circle',
@@ -310,7 +309,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         }
       };
 
-      renderPendingBlocks();
+      void renderPendingBlocks();
 
       return () => {
         isCancelled = true;
@@ -358,13 +357,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
 
       // DOMPurify XSS 필터링 (Math, SVG, foreignObject 및 텍스트 완벽 허용)
       return DOMPurify.sanitize(rawHtml, {
+        USE_PROFILES: { html: true, mathMl: true, svg: true },
         ADD_TAGS: [
           'annotation',
-          'math',
           'mtext',
           'mrow',
           'semantics',
-          'svg',
           'path',
           'rect',
           'text',
@@ -375,7 +373,6 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           'g',
           'marker',
           'defs',
-          'style',
           'foreignObject',
           'foreignobject',
           'mark',
@@ -440,7 +437,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           node.id = id;
         }
 
-        const level = parseInt(node.tagName.substring(1), 10);
+        const level = Number.parseInt(node.tagName.substring(1), 10);
         items.push({ id, text, level });
       });
 

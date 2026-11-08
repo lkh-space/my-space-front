@@ -150,7 +150,7 @@ export function useSystemVersion(
       }
     };
 
-    run();
+    void run();
 
     return () => {
       isMounted = false;

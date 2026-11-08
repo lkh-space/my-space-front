@@ -86,7 +86,7 @@ export const DocumentLibraryView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    reloadFoldersAndTags();
+    void reloadFoldersAndTags();
   }, [reloadFoldersAndTags]);
 
   // 문서 목록 조회 (selectedDocId 의존성 제거로 중복 API 호출 차단)
@@ -133,7 +133,7 @@ export const DocumentLibraryView: React.FC = () => {
   }, [selectedFolderId, selectedTag, sortBy, debouncedSearchQuery]);
 
   useEffect(() => {
-    reloadDocuments();
+    void reloadDocuments();
   }, [reloadDocuments]);
 
   // 선택된 문서의 상세 정보 로드 (Inspector용)
@@ -384,12 +384,16 @@ export const DocumentLibraryView: React.FC = () => {
                     ) : (
                       <span>Tag: #{selectedTag}</span>
                     )}
-                    <span
-                      className="material-symbols-outlined text-[12px] cursor-pointer hover:text-on-surface"
+                    <button
+                      type="button"
+                      aria-label="태그 필터 해제"
+                      className="p-0 border-0 bg-transparent text-inherit cursor-pointer hover:text-on-surface flex items-center"
                       onClick={() => setSelectedTag(null)}
                     >
-                      close
-                    </span>
+                      <span className="material-symbols-outlined text-[12px]">
+                        close
+                      </span>
+                    </button>
                   </div>
                 </>
               )}
@@ -399,12 +403,16 @@ export const DocumentLibraryView: React.FC = () => {
                   <div className="h-3 w-[1px] bg-outline-variant mx-1" />
                   <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 border border-primary/30 text-primary text-label-sm font-label-sm">
                     <span>Match: "{searchQuery}"</span>
-                    <span
-                      className="material-symbols-outlined text-[12px] cursor-pointer hover:text-on-surface"
+                    <button
+                      type="button"
+                      aria-label="검색어 초기화"
+                      className="p-0 border-0 bg-transparent text-inherit cursor-pointer hover:text-on-surface flex items-center"
                       onClick={() => setSearchQuery('')}
                     >
-                      close
-                    </span>
+                      <span className="material-symbols-outlined text-[12px]">
+                        close
+                      </span>
+                    </button>
                   </div>
                 </>
               )}
@@ -498,7 +506,7 @@ export const DocumentLibraryView: React.FC = () => {
             const isSelected = selectedDocId === doc.id;
             const isDetailLoaded = doc.id === selectedDocId && selectedDocDetail;
             const snippet = isDetailLoaded
-              ? selectedDocDetail.content.replace(/^#+.*$/gm, '').trim().slice(0, 140)
+              ? selectedDocDetail.content.replace(/^#+[^\r\n]*/gm, '').trim().slice(0, 140)
               : t('markdownDocs.library.defaultSnippet');
             const wordCountLabel = isDetailLoaded
               ? `${(selectedDocDetail.content.trim() ? selectedDocDetail.content.trim().split(/\s+/).length : 0).toLocaleString()} words`
@@ -554,8 +562,8 @@ export const DocumentLibraryView: React.FC = () => {
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         onSuccess={() => {
-          reloadFoldersAndTags();
-          reloadDocuments();
+          void reloadFoldersAndTags();
+          void reloadDocuments();
         }}
         folders={folders}
         targetFolder={targetFolderForEdit}

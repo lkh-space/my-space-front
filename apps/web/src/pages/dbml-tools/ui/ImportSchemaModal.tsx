@@ -139,8 +139,10 @@ export const ImportSchemaModal: React.FC<ImportSchemaModalProps> = ({
       aria-labelledby="import-modal-title"
     >
       <div
+        role="presentation"
         className="dbml-modal-card import-modal"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
         <div className="dbml-modal-header">

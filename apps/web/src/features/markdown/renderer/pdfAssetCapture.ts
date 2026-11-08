@@ -197,8 +197,8 @@ export function sanitizeMermaidSvgForExport(svgElement: SVGElement): SVGElement 
   const foreignObjects = Array.from(clone.querySelectorAll('foreignObject, foreignobject'));
   foreignObjects.forEach((fo) => {
     const text = fo.textContent?.trim() || '';
-    const foWidth = parseFloat(fo.getAttribute('width') || '0');
-    const foHeight = parseFloat(fo.getAttribute('height') || '0');
+    const foWidth = Number.parseFloat(fo.getAttribute('width') || '0');
+    const foHeight = Number.parseFloat(fo.getAttribute('height') || '0');
 
     const textElem = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     textElem.setAttribute('x', String(foWidth > 0 ? foWidth / 2 : 0));

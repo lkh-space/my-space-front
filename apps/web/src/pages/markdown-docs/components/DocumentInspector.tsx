@@ -41,7 +41,23 @@ export const DocumentInspector: React.FC<DocumentInspectorProps> = ({
   const sizeKb = (byteSize / 1024).toFixed(1);
 
   // 미니 TOC 추출 (H1, H2, H3)
-  const tocMatches = Array.from(document.content.matchAll(/^(#{1,3})\s+(.+)$/gm)).slice(0, 5);
+  const tocMatches: { depth: number; headingText: string }[] = [];
+  for (const line of document.content.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('#')) {
+      let depth = 0;
+      while (depth < trimmed.length && trimmed[depth] === '#' && depth < 3) {
+        depth++;
+      }
+      if (depth >= 1 && depth <= 3 && (trimmed[depth] === ' ' || trimmed[depth] === '\t')) {
+        const headingText = trimmed.substring(depth).trim();
+        if (headingText) {
+          tocMatches.push({ depth, headingText });
+          if (tocMatches.length >= 5) break;
+        }
+      }
+    }
+  }
 
   return (
     <aside className="w-72 flex-shrink-0 border-l border-outline-variant bg-surface-container-low flex flex-col justify-between overflow-y-auto">
@@ -158,19 +174,15 @@ export const DocumentInspector: React.FC<DocumentInspectorProps> = ({
           <div className="flex flex-col gap-1.5 pt-2 border-t border-outline-variant">
             <span className="text-label-sm font-label-sm text-outline">Document Outline</span>
             <div className="flex flex-col space-y-1 text-body-sm font-body-sm text-on-surface-variant">
-              {tocMatches.map((match, i) => {
-                const depth = match[1].length;
-                const headingText = match[2];
-                return (
-                  <div
-                    key={i}
-                    className="truncate hover:text-primary transition-colors cursor-pointer"
-                    style={{ paddingLeft: `${(depth - 1) * 8}px` }}
-                  >
-                    • {headingText}
-                  </div>
-                );
-              })}
+              {tocMatches.map((item, i) => (
+                <div
+                  key={i}
+                  className="truncate hover:text-primary transition-colors cursor-pointer"
+                  style={{ paddingLeft: `${(item.depth - 1) * 8}px` }}
+                >
+                  • {item.headingText}
+                </div>
+              ))}
             </div>
           </div>
         )}

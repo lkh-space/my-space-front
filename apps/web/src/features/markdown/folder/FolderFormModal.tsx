@@ -142,10 +142,11 @@ export const FolderFormModal: React.FC<FolderFormModalProps> = ({
           )}
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-on-surface-variant font-medium text-label-sm font-label-sm">
+            <label htmlFor="folder-name-input" className="text-on-surface-variant font-medium text-label-sm font-label-sm">
               폴더 이름
             </label>
             <input
+              id="folder-name-input"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -156,10 +157,11 @@ export const FolderFormModal: React.FC<FolderFormModalProps> = ({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-on-surface-variant font-medium text-label-sm font-label-sm">
+            <label htmlFor="parent-folder-select" className="text-on-surface-variant font-medium text-label-sm font-label-sm">
               상위(부모) 폴더
             </label>
             <select
+              id="parent-folder-select"
               value={parentId ?? ''}
               onChange={(e) => setParentId(e.target.value || null)}
               className="h-8 px-3 rounded bg-surface-container-lowest border border-outline-variant text-on-surface focus:outline-none focus:border-primary font-mono text-label-sm"

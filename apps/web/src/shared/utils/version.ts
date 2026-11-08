@@ -11,6 +11,11 @@ export interface VersionInfo {
   env: string;
 }
 
+const SAFE_EXEC_ENV = {
+  ...process.env,
+  PATH: process.env.PATH || '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',
+};
+
 /**
  * Git 브랜치명 확인 (환경변수 -> 로컬 Git CLI -> fallback)
  */
@@ -23,6 +28,7 @@ export function resolveGitBranch(): string {
     const branch = execSync('git rev-parse --abbrev-ref HEAD', {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'ignore'],
+      env: SAFE_EXEC_ENV,
     }).trim();
     if (branch) {
       return branch;
@@ -47,6 +53,7 @@ export function resolveGitCommit(): string {
     const commit = execSync('git rev-parse --short HEAD', {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'ignore'],
+      env: SAFE_EXEC_ENV,
     }).trim();
     if (commit) {
       return commit;

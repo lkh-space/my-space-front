@@ -155,7 +155,7 @@ export const PdfToolsPage: React.FC = () => {
 
         currentTotalSize += file.size;
         const newFileItem: SelectedPdfFile = {
-          id: `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          id: `pdf-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
           file,
           name: file.name,
           size: file.size,
@@ -175,7 +175,7 @@ export const PdfToolsPage: React.FC = () => {
         setFiles([...files, ...acceptedNewFiles]);
         // 실제 목록에 추가된 신규 파일에 대해서만 백엔드 검사 실행
         acceptedNewFiles.forEach((f) => {
-          inspectSelectedFile(f);
+          void inspectSelectedFile(f);
         });
       } else {
         // 단일 파일 처리 모드인 경우 첫 번째 파일로 대체
@@ -184,7 +184,7 @@ export const PdfToolsPage: React.FC = () => {
           password: unlockPassword || validFiles[0].password,
         };
         setFiles([targetFile]);
-        inspectSelectedFile(targetFile);
+        void inspectSelectedFile(targetFile);
       }
     },
     [files, mode, unlockPassword, inspectSelectedFile, t],

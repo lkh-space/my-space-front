@@ -36,8 +36,8 @@ export function rasterizeSvgToBlob(
       return;
     }
 
-    const width = parseFloat(svgEl.getAttribute('width') || '800');
-    const height = parseFloat(svgEl.getAttribute('height') || '600');
+    const width = Number.parseFloat(svgEl.getAttribute('width') || '800');
+    const height = Number.parseFloat(svgEl.getAttribute('height') || '600');
     const scale = options.scale || 1;
 
     const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });

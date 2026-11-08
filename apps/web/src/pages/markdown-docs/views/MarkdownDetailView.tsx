@@ -97,7 +97,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   }, [documentId]);
 
   useEffect(() => {
-    loadDocumentData();
+    void loadDocumentData();
   }, [loadDocumentData]);
 
   // 폴더 이름 찾기
@@ -455,7 +455,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
         isOpen={isRevisionModalOpen}
         onClose={() => setIsRevisionModalOpen(false)}
         onRestoreSuccess={() => {
-          loadDocumentData();
+          void loadDocumentData();
         }}
       />
     </div>
