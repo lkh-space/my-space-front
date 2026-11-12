@@ -1,308 +1,211 @@
-# Design System: My-Space Developer Workspace
-**Project ID:** `1445796733451460523`
-
-이 문서는 `my-space` 프론트엔드 프로젝트의 UI 디자인 및 스타일링의 단일 진실 공급원(Single Source of Truth)입니다. Stitch 프로젝트 `My-Space Developer Workspace`에 포함된 Desktop, Tablet, Mobile 화면의 실제 소스 코드와 디자인 테마를 분석하여 작성되었습니다.
+# Design System: my-space Developer Workspace (v2)
+**Figma File:** `my-space-v2` (`01 · 디자인 시스템` / `02 · 제품 화면`)  
+**Design Philosophy:** Craft.do의 단정하고 유려한 문서 중심 여백 + Smallpdf.com의 직관적이고 신뢰도 높은 유틸리티 인터랙션
 
 ---
 
 ## 1. Visual Theme & Atmosphere (시각적 테마 및 분위기)
 
-* **철학 (Philosophy)**: **Minimalist / Utilitarian Technical**
-  * 군더더기 없는 도구성과 높은 정보 밀도(Information Density)를 최우선으로 하는 개발자 중심의 개인 워크스페이스입니다.
-  * 화려한 그라디언트, 강한 드롭 섀도우, 불필요한 장식 요소를 배제하고, 콘텐츠와 텔레메트리, 실행 상태가 전면에 드러나도록 설계되었습니다.
-* **표면과 깊이감 (Elevation & Depth)**:
-  * 무거운 그림자 대신 **토널 레이어링(Tonal Layering)**과 **1px 저대비 외곽선(Micro-borders)**만으로 깊이(z-index)와 영역을 구분합니다.
-  * 초소형 스크롤바(6px)와 정밀한 도트 그리드(`bg-grid-dots`, 24px 간격)를 활용해 터미널 및 IDE와 같은 몰입감을 제공합니다.
-* **디폴트 모드**: **Deep Dark Mode**
-  * 장시간의 코딩과 모니터링 시 시각적 피로도를 낮추기 위해 징크(Zinc)와 딥 차콜 기반의 다크 팔레트를 기본으로 적용합니다.
+* **철학 (Philosophy)**: **Calm, High-Trust, Content-First Technical Workspace**
+  * 군더더기 없는 도구성과 부드럽고 편안한 시각적 안정감을 최우선으로 합니다.
+  * 복잡하고 피로도가 높은 네온 그라디언트나 과도한 그림자를 지양하고, **따뜻하고 깨끗한 캔버스 서피스(`#F7F8FA`)** 위에 **새하얀 카드(`#FFFFFF`)**와 **신뢰감 있는 세련된 프라이머리 블루(`#2457D6`)**를 중심으로 정보를 명확히 구조화합니다.
+* **보안 및 프라이버시 시그널 (Local-First Guarantee)**:
+  * "파일이 외부 서버로 전송되지 않고 브라우저(WebAssembly / Web Worker)에서 100% 안전하게 처리된다"는 신뢰를 전달하기 위해, 모든 도구의 상단과 카드에 **로컬 격리 및 보안 안내 배지(Security Badge)**를 일관되게 배치합니다.
+* **표면과 깊이감 (Elevation & Layering)**:
+  * 캔버스 배경(`#F7F8FA`) 위에 1px의 미세한 보더(`#E5E7EB`)와 4단계의 은은한 뉴트럴 섀도우(Level 1~4)를 적용하여 시각적 위계와 부유감(Elevation)을 표현합니다.
+* **디폴트 모드**: **Clean Warm Light Mode**
+  * 문서 읽기 및 데이터 정밀 확인에 최적화된 밝고 선명한 라이트 모드를 기본 테마로 채택합니다.
 
 ---
 
-## 2. Color Palette & Roles (색상 팔레트 및 역할)
+## 2. Color Palette & Design Tokens (색상 팔레트 및 토큰)
 
-모든 색상은 Material 3 및 Zinc 스펙트럼이 결합된 시맨틱 토큰으로 정의되어 있습니다.
+모든 색상은 CSS 변수 토큰으로 관리되며, 컴포넌트 구현 시 인라인 Hex 대신 시맨틱 토큰 이름을 최우선으로 사용합니다.
 
-### 2.1. 표면 및 배경 (Surface & Background Layers)
-| 역할 | 토큰명 | Hex 코드 | 실제 적용 대상 |
+### 2.1. 서피스 및 배경 (Surfaces & Backgrounds)
+| 토큰명 | CSS 변수 | Hex 코드 | 설명 및 실제 적용 대상 |
 |---|---|---|---|
-| **최하단 바닥 (Lowest)** | `surface-container-lowest` | `#0d0e15` | 파일 드롭존 내부, 코드 캔버스, 스크롤바 트랙, 언어 전환기 베이스, 모바일 바텀바 |
-| **기본 캔버스 (Base)** | `background` / `surface` | `#12131a` | 전체 애플리케이션 루트 바탕 배경 |
-| **사이드바 (Low)** | `surface-container-low` | `#1a1b22` | 고정 좌측 네비게이션 사이드바(`aside`), 카드 리스트 컨테이너, 모바일 탑바 |
-| **기본 컨테이너 (Normal)** | `surface-container` | `#1e1f26` | 카드 본체, 탑 네비게이션 헤더, 패널 헤더, 뱃지 베이스 |
-| **강조 컨테이너 (High)** | `surface-container-high` | `#292931` | 활성 파일 프리뷰 카드, 아바타/아이콘 백그라운드 |
-| **최상단 컨테이너 (Highest)** | `surface-container-highest` | `#33343c` | 활성 탭 배경, `<kbd>` 단축키 캡슐, 프로그레스 바 트랙 |
-| **호버 하이라이트 (Bright)** | `surface-bright` | `#383941` | 버튼 호버 및 상호작용 하이라이트 |
+| `surface-canvas` | `--color-surface-canvas` | `#F7F8FA` | 전체 애플리케이션 루트 바탕 캔버스 배경 |
+| `surface-card` | `--color-surface-card` | `#FFFFFF` | 카드, 패널, 모달 본체, 드롭다운 팝오버 서피스 |
+| `surface-subtle` | `--color-surface-subtle` | `#F1F5F9` | 사이드바 비활성 배경, 인풋 베이스, 코드 블록 배경 |
+| `surface-hover` | `--color-surface-hover` | `#F8FAFC` | 리스트 행 호버, 테이블 행 호버 상태 |
+| `surface-active` | `--color-surface-active` | `#EEF2FF` | 선택된 탭, 활성 파일 행, 포커스된 리스트 아이템 |
 
-### 2.2. 경계선 및 구획 (Borders & Outlines)
-| 역할 | 토큰명 | Hex 코드 | 실제 적용 대상 |
+### 2.2. 프라이머리 브랜드 및 인터랙션 (Brand Primary)
+| 토큰명 | CSS 변수 | Hex 코드 | 설명 및 실제 적용 대상 |
 |---|---|---|---|
-| **주요 경계선 (Primary Outline)** | `outline-variant` | `#424754` (`#27272a`) | 모든 카드 1px 테두리, 사이드바 우측 경계선, 테이블 구분선, 패널 헤더 분할선, 모바일 바텀바 상단선 |
-| **보조 경계선 (Muted Outline)** | `outline` | `#8c909f` | 비활성 보더, 인풋 포커스 전 상태, 메타데이터 구분선 |
+| `primary` | `--color-primary` | `#2457D6` | 브랜드 시그니처 블루, Primary CTA 버튼, 활성 탭 인디케이터 |
+| `primary-hover` | `--color-primary-hover` | `#1D46B3` | Primary 버튼 마우스 호버 상태 |
+| `primary-light` | `--color-primary-light` | `#EEF2FF` | 프라이머리 뱃지 배경, 선택된 카드 테두리 하이라이트 |
+| `primary-text` | `--color-primary-text` | `#1E40AF` | 라이트 배경 위의 강조 텍스트, 하이퍼링크 |
 
-### 2.3. 텍스트 및 가독성 (Typography Colors)
-| 역할 | 토큰명 | Hex 코드 | 실제 적용 대상 |
+### 2.3. 경계선 및 외곽선 (Borders & Outlines)
+| 토큰명 | CSS 변수 | Hex 코드 | 설명 및 실제 적용 대상 |
 |---|---|---|---|
-| **주 텍스트 (Primary Text)** | `on-surface` | `#e3e1ec` (`#fafafa`) | 헤딩(H1~H3), 주요 라벨, 활성 탭 텍스트, 카드 타이틀 |
-| **보조 텍스트 (Secondary Text)**| `on-surface-variant` | `#c2c6d6` (`#a1a1aa`) | 본문 설명, 서브라벨, 비활성 탭 텍스트, 힌트 |
-| **비활성/메타 텍스트 (Muted)** | `outline` | `#8c909f` (`#71717a`) | 타임스탬프, 파일 크기, 불릿 기호, 닫기 버튼, 비활성 네비게이션 라벨 |
+| `border-subtle` | `--color-border-subtle` | `#E5E7EB` | 기본 카드 외곽선, 패널 구분선, 사이드바 우측 경계선 |
+| `border-divider` | `--color-border-divider` | `#E2E8F0` | 테이블 행 구분선, 툴바 세로 구분 바 |
+| `border-control` | `--color-border-control` | `#CBD5E1` | 인풋 기본 테두리, 드롭존 점선 보더(`2px dashed`) |
+| `border-focus` | `--color-border-focus` | `#2457D6` | 인풋 포커스 링, 활성 카드 선택 보더 |
 
-### 2.4. 액센트 및 상태 시그널 (Accents & Signals)
-| 역할 | 토큰명 | Hex 코드 | 실제 적용 대상 |
+### 2.4. 타이포그래피 색상 (Text Colors)
+| 토큰명 | CSS 변수 | Hex 코드 | 설명 및 실제 적용 대상 |
 |---|---|---|---|
-| **기능/액센트 블루** | `primary` | `#adc6ff` (`#3b82f6`) | 활성 탭 아이콘/라벨, 포커스 링, 링크, 시스템 강조 요소 |
-| **주요 액션 컨테이너** | `primary-container` | `#4d8eff` | 주요 실행 CTA 버튼, 브랜드 로고 뱃지 |
-| **정상/성공 에메랄드** | `secondary` | `#4edea3` (`#10b981`) | '실행 중', 'ACTIVE', 'Zero Telemetry', 'Valid' 상태 인디케이터 점 및 태그 |
-| **주의/진행 앰버** | `tertiary` | `#ffb95f` (`#f59e0b`) | 마크다운/문서 상태 태그, 로컬 저장됨 뱃지 |
-| **에러/위험 레드** | `error` | `#ffb4ab` (`#ff5555`) | PDF 파일 포맷 아이콘, 삭제/초기화 위험 액션 |
+| `text-primary` | `--color-text-primary` | `#111827` | 제목(H1~H4), 주요 폼 라벨, 활성 탭 텍스트, 카드 타이틀 |
+| `text-secondary` | `--color-text-secondary` | `#4B5563` | 본문 본문 설명, 서브라벨, 안내문구 |
+| `text-muted` | `--color-text-muted` | `#9CA3AF` | 타임스탬프, 파일 크기 메타데이터, 플레이스홀더, 비활성 아이콘 |
+| `text-inverse` | `--color-text-inverse` | `#FFFFFF` | Primary 버튼 텍스트, 툴팁 내부 글자 |
+
+### 2.5. 상태 및 시맨틱 피드백 (Status & Accents)
+| 역할 | 토큰명 | Hex 코드 | 배경 Hex | 실제 적용 대상 |
+|---|---|---|---|---|
+| **성공 (Success)** | `--color-success` | `#16A34A` | `#DCFCE7` | 로컬 처리 보장, Wasm 완료, 구문 검증 통과 뱃지 |
+| **주의 (Warning)** | `--color-warning` | `#D97706` | `#FEF3C7` | D-day 임박(D-1~D-7), 갱신 주의, 주의 배너 |
+| **위험 (Danger)** | `--color-danger` | `#DC2626` | `#FEE2E2` | 파일 삭제(`🗑`), D-day 당일/만료, PDF 포맷 아이콘 |
+| **정보 (Info)** | `--color-info` | `#2563EB` | `#DBEAFE` | 안내 툴팁, 헬퍼 배너, 버전 정보 |
 
 ---
 
-## 3. Typography Rules (타이포그래피 규칙)
+## 3. Typography & Spacing Scale (타이포그래피 및 간격)
 
 ### 3.1. 글꼴 체계 (Font Families)
-* **영문 및 UI 기본 서체**: **`Geist`** (Google Fonts)
-  * UI 크롬, 네비게이션, 헤딩 및 본문 텍스트에 적용
-* **한글 전용 서체**: **`Pretendard` v1.3.9** (CDN 정적 링크)
-  * 다국어 한글 글립의 선명한 가독성 보장
-  * CSS 선언: `font-family: 'Geist', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;`
+* **기본 한글/영문 UI 서체**: **`Pretendard` / `Geist`**
+  * `font-family: 'Pretendard', 'Geist', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;`
 * **모노스페이스 서체**: **`JetBrains Mono`**
-  * 코드 에디터, 단축키(`⌘F` 등), 파일 크기, 해시, 포트 번호, 타임스탬프, 텔레메트리 지표, 상태 태그
+  * 크론 표현식(`*/15 * * * *`), JWT 토큰, DBML/SQL 코드, 타임스탬프 수치, 단축키 뱃지
 
 ### 3.2. 타입 스케일 (Type Scale)
-| 스타일 명칭 | 크기 (Font Size) | 행간 (Line Height) | 자간 (Letter Spacing) | 굵기 (Weight) | 서체 | 주요 용도 |
-|---|---|---|---|---|---|---|
-| `headline-lg` | 24px | 32px | -0.02em | 600 (Semibold) | Geist / Pretendard | 메인 페이지 타이틀 (워크스페이스 개요) |
-| `headline-md` | 18px | 26px | -0.015em | 600 (Semibold) | Geist / Pretendard | 유틸리티 메인 뷰 타이틀 (PDF Processing Engine 등) |
-| `headline-sm` | 15px | 22px | -0.01em | 500 (Medium) | Geist / Pretendard | 브랜드 로고명(`my-space`), 섹션 카드 타이틀 |
-| `body-lg` | 14px | 20px | normal | 400 (Regular) | Geist / Pretendard | 상세 모달, 리드 문단 본문 |
-| `body-md` | 13px | 18px | normal | 400 (Regular) | Geist / Pretendard | 데스크톱/태블릿 표준 본문 텍스트 |
-| `body-sm` | 12px | 16px | normal | 400 (Regular) | Geist / Pretendard | 폼 가이드, 카드 설명, 서브 텍스트 |
-| `code-md` | 13px | 18px | normal | 400 (Regular) | JetBrains Mono | 코드 스니펫, 파일명 (`auth-service.dbml`) |
-| `code-sm` | 11px | 16px | -0.01em | 500 (Medium) | JetBrains Mono | 소형 단축키, 타임스탬프, 런타임 지표, 모바일 태그 |
-| `label-md` | 12px | 16px | normal | 500 (Medium) | JetBrains Mono / Geist | 탭 네비게이션 라벨, 아바타 텍스트 |
-| `label-sm` | 10px | 14px | +0.04em | 500 (Medium) | JetBrains Mono / Geist | 상태 뱃지 태그, 소형 캡슐 라벨, 모바일 바텀바 라벨 |
+| 스타일 명칭 | Font Size | Line Height | Weight | 주요 용도 |
+|---|---|---|---|---|
+| `display-lg` | 28px | 36px | 700 (Bold) | 메인 헤더 타이틀, 핵심 KPI 지표 |
+| `headline-lg` | 22px | 30px | 600 (Semibold) | 개별 도구 및 공간 메인 타이틀 (PDF 파일 병합 등) |
+| `headline-md` | 18px | 26px | 600 (Semibold) | 섹션 타이틀, 카드 헤딩, 모달 타이틀 |
+| `headline-sm` | 15px | 22px | 600 (Semibold) | 서브섹션 제목, 파일명 타이틀 |
+| `body-lg` | 15px | 22px | 400 (Regular) | 마크다운 본문, 리드 문단 |
+| `body-md` | 14px | 20px | 400 (Regular) | 기본 UI 본문, 폼 필드 입력값 |
+| `body-sm` | 12px | 18px | 400 (Regular) | 헬퍼 텍스트, 카드 부가 설명 |
+| `code-md` | 14px | 20px | 500 (Medium) | 크론 표현식 박스, 코드 블록 본문 |
+| `code-sm` | 12px | 16px | 500 (Medium) | 타임스탬프, 바이트 용량, 토큰 클러스터 |
+| `label-sm` | 11px | 14px | 600 (Semibold) | 상태 뱃지, 태그 캡슐, 모바일 바텀바 텍스트 |
+
+### 3.3. 모서리 곡률 (Border Radius)
+* `rounded-sm` (**`8px`**): 버튼, 인풋 필드, 태그 칩, 드롭다운 메뉴 아이템
+* `rounded-md` (**`12px`**): 기본 콘텐츠 카드, 에디터 서피스, 폼 섹션 박스
+* `rounded-lg` (**`16px`**): 대형 작업 패널, 플로팅 모달, 드롭존 컨테이너
+* `rounded-full` (**`9999px`**): 필(Pill) 뱃지, 홈 인디케이터 바, 원형 아이콘 버튼
+
+### 3.4. 입체감 및 그림자 (Elevation Shadows)
+* **Level 1 (Subtle)**: `0 1px 2px 0 rgba(0, 0, 0, 0.05)` (일반 카드, 리스트 행)
+* **Level 2 (Raised)**: `0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04)` (카드 호버, 플로팅 툴바)
+* **Level 3 (Popup / Dropdown)**: `0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05)` (드롭다운 메뉴, 팝오버)
+* **Level 4 (Modal Overlay)**: `0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.06)` (다이얼로그 모달)
 
 ---
 
-## 4. Component Stylings (컴포넌트 스타일링)
+## 4. Layout & Navigation Hierarchy (레이아웃 및 내비게이션 체계)
 
-### 4.1. 사이드바 네비게이션 (`SideNavBar`)
-디바이스 화면 폭에 따라 데스크톱 확장형과 태블릿 아이콘 축소형으로 전환되며, 모바일에서는 완전히 숨겨집니다.
+2계층 구조(**5대 공간 + 4대 도구 카테고리 18개 서브 유틸리티**)를 기반으로 설계되었습니다.
 
-* **데스크톱 확장형 (Desktop Full)**:
-  * 너비 `240px` (`w-60`), 높이 `100vh`, 좌측 고정 (`fixed top-0 left-0`), `z-index: 40`.
-  * 배경: `bg-surface-container-low` (`#1a1b22`), 우측 1px 보더 `border-r border-outline-variant`.
-  * **브랜드 헤더**:
-    * 아바타 `24×24px`(`μ`), 브랜드명 `my-space` (`headline-sm font-semibold`), 버전 뱃지(`v0.1.0`, 초록색 상태 점).
-  * **네비게이션 탭**:
-    * 높이 `34px`, 패딩 `px-3 py-1.5`, 모서리 `rounded-lg`.
-    * 아이콘(18px) + 라벨 텍스트 (하단 `AI STUDIO` 섹션에는 활성 인디케이터 점 포함).
-  * **푸터**:
-    * 로컬 엔진 인스턴스 정보 카드(`Engine Instance`, `ACTIVE`, `localhost:8080`, `WASM`).
-* **태블릿 아이콘 축소형 (Tablet Icon-Only)**:
-  * 너비 `64px` (`w-16`), 높이 `100vh`, 좌측 고정 (`fixed top-0 left-0`), `z-index: 30`.
-  * 배경: `bg-surface-container-low`, 우측 1px 보더 `border-r border-outline-variant`.
-  * **브랜드 헤더**: `μ` 심볼이 들어간 컴팩트 스퀘어 아바타(`28×28px`, `rounded-lg`). 텍스트/버전 뱃지는 숨김.
-  * **네비게이션 탭**: 텍스트 라벨을 숨기고, **아이콘 중심 단독 탭**(`p-2 rounded-lg`, `flex items-center justify-center`)으로 수직 배치.
-  * **푸터**: 컴팩트 상태 점 또는 축소형으로 최소화.
-* **모바일**: 사이드바를 완전히 제거(숨김)하고, 하단 바텀 네비게이션으로 모든 기능을 이관합니다.
-
-### 4.2. 상단 탑바 (`TopNavBar`) 및 모바일 바텀 네비게이션 (`BottomNavBar`)
-
-* **데스크톱 및 태블릿 탑바 (`TopNavBar`)**:
-  * 높이 `48px` (`h-12`), 상단 고정 (`sticky top-0`), `bg-surface border-b border-outline-variant px-space-lg`.
-  * **브레드크럼**: `my-space / 워크스페이스 / 대시보드` 계층 구조 표시 (태블릿에서는 타이틀 + 상태 태그 중심으로 여백에 맞춰 압축).
-  * **우측 액션 클러스터**:
-    * `KR / EN` 언어 토글 캡슐 (`bg-surface-container-lowest border border-outline-variant`).
-    * 시스템 버전 및 헬스체크 칩, 사용자 인증 프로필 배지, 유틸리티 아이콘(알림 뱃지 점, 다크모드).
-* **모바일 탑바 (Mobile Compact Header)**:
-  * 높이 `48px` (`h-12`), 상단 고정 (`sticky top-0 z-50`), `bg-surface-container-low/95 backdrop-blur border-b border-outline-variant px-3`.
-  * 좌측: 브랜드 아바타(`μ`) + 브랜드명 `my-space` + 버전 태그(`v0.1`).
-  * 우측: 로컬 상태 칩(`LOCAL` 또는 점 인디케이터) 및 알림 아이콘으로 최소화 (언어 토글과 실행 버튼은 화면 맥락에 맞게 숨김/이동).
-* **모바일 하단 바텀 네비게이션 (`BottomNavBar`)**:
-  * 높이 `56px` (`h-14`), 화면 최하단 고정 (`fixed bottom-0 left-0 w-full z-50`).
-  * 배경: `bg-surface-container-lowest border-t border-outline-variant`.
-  * 5개 주요 도구 탭(Dashboard, PDF Tool, DBML, Docs, AI)을 균등 수평 배치 (`flex items-center justify-around px-2`).
-  * **탭 아이템 구성**: 상단 20px 아이콘 + 하단 10px 라벨(`font-label-sm`)의 모바일 친화적 수직 레이아웃 (`flex flex-col items-center gap-0.5`).
-  * **활성 상태**: `text-primary`, 아이콘 `font-variation-settings: 'FILL' 1`, 라벨 `font-medium`.
-  * **비활성 상태**: `text-outline`, 터치 피드백 `active:scale-95`.
-
-### 4.3. 버튼 (Buttons)
-* **Primary Button**: `bg-on-surface text-surface-dim font-medium hover:bg-surface-bright rounded` (4px).
-* **Secondary / Outline Button**: `bg-transparent border border-outline-variant text-on-surface hover:bg-surface-container rounded`.
-* **Ghost Button**: `bg-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded`.
-* **규격 및 터치 타깃**:
-  * 데스크톱: 인라인/테이블용 콤팩트 `28px`, 기본 `32px`.
-  * 모바일/태블릿: 터치 미스 방지를 위해 높이 `36px`~`40px`, 최소 터치 패딩 확보.
-
-### 4.4. 카드 및 벤토 그리드 (Cards & Bento Grid)
-* **카드 프레임**: `bg-surface-container-low` 또는 `bg-surface-container`, `border border-outline-variant rounded-xl overflow-hidden`.
-* **카드 헤더**: `px-space-md py-2 border-b border-outline-variant bg-surface-container flex items-center justify-between`.
-* **벤토 그리드 (Bento Grid)의 반응형 전환**:
-  * **Desktop**: 3열 균등 그리드 (`grid grid-cols-1 md:grid-cols-3 gap-gutter`).
-  * **Tablet**: **2열 그리드** (`grid grid-cols-1 md:grid-cols-2 gap-space-md`)로 리플로우. 세 번째 카드가 다음 행으로 자연스럽게 정렬.
-  * **Mobile**: **단일 열 수직 스택** (`flex flex-col gap-3`)으로 전환.
-    * 카드는 세로형 카드에서 **가로형 콤팩트 카드 리스트**(좌측 32px 아이콘 박스 + 중앙 타이틀/설명 + 우측 버전 태그) 형태로 압축되어 모바일 스크롤 효율 극대화.
-
-### 4.5. 드롭존 및 특수 뷰포트 (Dropzone & Canvas)
-* **파일 드롭존 (Dropzone)**:
-  * `border border-dashed border-outline-variant rounded-lg bg-surface-container-lowest hover:border-primary transition-colors cursor-pointer`.
-  * 데스크톱: 넉넉한 중앙 업로드 영역, 드래그 앤 드롭 가이드, 보안 문구.
-  * 모바일: 터치 파일 선택에 최적화된 컴팩트 패딩(`p-4` 내외), 간결한 안내 텍스트.
-* **도트 그리드 캔버스 (Grid Canvas)**:
-  * `.bg-grid-dots`: `background-size: 24px 24px; background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1px);`
-* **마이크로 스크롤바**: 너비 `6px`, 트랙 `#0d0e15`, 썸 `#27272a` (호버 시 `#424754`), 반경 `2px`.
-* **모바일 2차원 패닝 캔버스 뷰포트 (`.erd-canvas-viewport`)**:
-  * 모바일 DBML과 같은 대형 시각화 화면 전용 뷰포트.
-  * `overflow-x-auto overflow-y-auto cursor-grab active:cursor-grabbing relative w-full`.
-  * 다이어그램 캔버스(`w-[780px] h-[400px]` 등)를 고정 크기로 렌더링하고 사용자가 뷰포트 안에서 터치 드래그로 자유롭게 2차원 패닝 탐색.
-  * 상단에 플로팅 줌 컨트롤 툴바(`zoom_in`, `zoom_out`, `fit_screen`) 오버레이 배치.
-
-### 4.6. 상태 뱃지 및 프로그레스 바 (Badges & Progress)
-* **상태 칩 (Status Chip)**:
-  * 기본: `px-2 py-0.5 rounded text-label-sm font-label-sm border border-outline-variant bg-surface-container`.
-  * 펄스 인디케이터: 6px 원형 점 (`w-1.5 h-1.5 rounded-full bg-secondary animate-pulse`).
-* **미세 프로그레스 바 (Mini Progress Bar)**:
-  * 트랙: `w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden`.
-  * 게이지: `h-full rounded-full bg-primary` (또는 `bg-secondary`).
-
----
-
-## 5. Responsive Layout & Multi-Device Adaptation (반응형 설계 및 레이아웃 원칙)
-
-### 5.1. 디바이스 티어 체계 (Device Tier System)
-Stitch 디자인 화면 분석에 근거하여 3가지 핵심 디바이스 티어의 설계 철학을 정의합니다. 임의의 고정 픽셀에 의존하기보다 **인터랙션 맥락과 레이아웃 전환(Layout Transition)**을 기준으로 합니다.
-
-* **Desktop (데스크톱)**:
-  * 마우스/키보드 기반의 고밀도 전문 개발자 환경.
-  * 240px 확장 사이드바, 풍부한 메타데이터, 다열 벤토 그리드, 6:4 및 40:60 수평 스플릿 뷰를 온전히 제공.
-* **Tablet (태블릿)**:
-  * 공간 효율을 극대화한 컴팩트 워크스페이스.
-  * 사이드바를 64px 아이콘 전용 모드로 축소하여 본문 작업 영역을 확보.
-  * 다열 그리드는 2열로 리플로우되고, 스플릿 뷰는 1:1 대칭 또는 IDE 하단 상태바(`h-7`)와 조화롭게 적층.
-* **Mobile (모바일)**:
-  * 한 손 조작과 터치 접근성을 최우선으로 하는 모바일 유틸리티 환경.
-  * 사이드바를 완전 제거하고 화면 하단 고정 바텀바(`h-14`)로 핵심 네비게이션 전환.
-  * 모든 다열 그리드와 분할 패널을 단일 열 수직 스택으로 전환하거나, 대형 다이어그램은 2차원 패닝 뷰포트로 전환.
-
-### 5.2. 애플리케이션 셸 반응형 전환 흐름 (Shell Transformation)
+### 4.1. 데스크톱 2단 셸 구조
 ```text
-[Desktop]
-┌─────────────┬──────────────────────────────────────────────────────┐
-│ Sidebar     │ TopNavBar (Breadcrumbs, Language, Version, Profile)  │
-│ (240px)     ├──────────────────────────────────────────────────────┤
-│ Brand, Ver  │ Main Content Canvas                                  │
-│ Text Tabs   │ (Offset: pl-60, max-w-7xl, 3-Col Bento / 6:4 Split) │
-│ AI Studio   │                                                      │
-│ Engine Meta │                                                      │
-└─────────────┴──────────────────────────────────────────────────────┘
-
-[Tablet]
-┌───────┬────────────────────────────────────────────────────────────┐
-│SideNav│ TopNavBar (Compact Title, Sync Status, Icons)              │
-│(64px) ├────────────────────────────────────────────────────────────┤
-│μ Icon │ Main Content Canvas (Offset: pl-16, 2-Col Grid / 1:1 Split)│
-│Icon-  ├────────────────────────────────────────────────────────────┤
-│only   │ IDE Footer Bar (h-7: Telemetry, Encoding, Port Info)       │
-└───────┴────────────────────────────────────────────────────────────┘
-
-[Mobile]
-┌────────────────────────────────────────────────────────────────────┐
-│ Mobile Header (h-12: Brand Icon μ, my-space, v0.1, Local Dot)      │
-├────────────────────────────────────────────────────────────────────┤
-│ Main Content Canvas (Offset: pl-0, max-w-lg, px-3.5, pb-20)        │
-│ (1-Col Vertical Stack / Compact Cards / 2D Panning Viewport)       │
-├────────────────────────────────────────────────────────────────────┤
-│ Mobile BottomNavBar (h-14: Dashboard, PDF, DBML, Docs, AI)         │
-└────────────────────────────────────────────────────────────────────┘
+┌──────────────┬────────────────────────────────────────────────────────┐
+│ SideNavBar   │ Top Utility Header (Breadcrumb, Version, Local Badge)  │
+│ (240px 고정) ├────────────────────────────────────────────────────────┤
+│ • my-space   │ Main Content Workspace                                 │
+│   + 빠른추가 │ (max-w-[1280px], Surface: #F7F8FA, Inner: #FFFFFF)     │
+│ [공간]       │                                                        │
+│ • 홈         │                                                        │
+│ • 노트       │                                                        │
+│ • 피드       │                                                        │
+│ • 관리       │                                                        │
+│ • AI         │                                                        │
+│ [도구]       │                                                        │
+│ • 문서 도구  │                                                        │
+│ • 이미지도구 │                                                        │
+│ • 개발 도구  │                                                        │
+│ • 계산기     │                                                        │
+└──────────────┴────────────────────────────────────────────────────────┘
 ```
 
-### 5.3. 본문 캔버스 오프셋 및 여백 전환 규칙
-* **좌측 오프셋 (Sidebar Offset)**:
-  * Desktop: `pl-60` (240px 사이드바 너비만큼 본문 오프셋 확보).
-  * Tablet: `pl-16` (64px 축소 사이드바 너비만큼 본문 오프셋 확보).
-  * Mobile: `pl-0` (사이드바가 없으므로 좌측 오프셋 제거, 전폭 `w-full` 사용).
-* **컨테이너 폭 및 중앙 정렬 (Container Width)**:
-  * Desktop: `max-w-7xl mx-auto w-full`.
-  * Tablet: `max-w-[1024px] mx-auto w-full` 또는 뷰포트 충진(`h-full overflow-y-auto`).
-  * Mobile: `max-w-lg mx-auto w-full`.
-* **하단 여백 (Bottom Padding)**:
-  * Desktop / Tablet: 표준 패딩 (`pb-space-lg` 또는 상태바 연동).
-  * Mobile: **`pb-20` (또는 하단 플로팅 바 존재 시 `pb-32`) 필수**. 56px 높이의 고정 바텀바와 콘텐츠가 겹쳐 가려지는 현상을 방지.
-
-### 5.4. 주요 유틸리티별 반응형 인터랙션 동작
-
-#### ① Dashboard (대시보드)
-* **상단 헤더**:
-  * Desktop / Tablet: H1 타이틀과 '로컬 격리 환경' 칩이 수평 정렬.
-  * Mobile: H1 타이틀과 상태 칩이 상하 수직 스택(`flex-col gap-1.5`)으로 리플로우.
-* **설치된 유틸리티 그리드**:
-  * Desktop: **3열 벤토 그리드** (`grid-cols-1 md:grid-cols-3`).
-  * Tablet: **2열 벤토 그리드** (`grid-cols-1 md:grid-cols-2`). 3번째 카드는 2행 1열로 유연하게 배치.
-  * Mobile: **단일 열 수직 스택** (`flex-col gap-3`). 카드는 좌측 32px 정방형 아이콘 박스 + 우측 텍스트/뱃지의 가로형 콤팩트 리스트 카드로 변환.
-* **모니터링 섹션**:
-  * Desktop: **6:4 비대칭 분할** (최근 작업 7열 : 런타임 지표 5열).
-  * Tablet: 화면 너비에 맞춰 2열 배치 또는 가로 정렬 적층.
-  * Mobile: **완전 수직 순차 스택** (상단: 최근 로컬 작업 이력 -> 하단: 로컬 런타임 환경 상태).
-
-#### ② PDF Utility (PDF 처리 엔진)
-* **Desktop**: 좌측 7열(소스 파일 드롭존 + 파일 목록 + 정렬) : 우측 5열(작업 파라미터 + 옵션 토글 + 실행 버튼) 분할.
-* **Tablet**: **1:1 대칭 2열 그리드** (`grid-cols-1 md:grid-cols-2 gap-3.5`).
-  * 좌측 `01 소스 파일` 패널과 우측 `02 작업 파라미터` 패널이 상단에 나란히 배치.
-  * 하단에 WASM 텔레메트리 콘솔과 산출물 다운로드 카드가 보조 배치.
-* **Mobile**: **단일 열 순차 스택** (`space-y-3`).
-  * 상단 파일 드롭존(터치 친화적 패딩) -> 파라미터 설정 카드 -> 하단 고정/스크롤 실행 CTA 버튼.
-
-#### ③ DBML Utility (스키마 변환기 & ERD 시각화)
-* **Desktop**: 좌측 40% DBML 코드 에디터 : 우측 60% 인터랙티브 ERD 다이어그램 캔버스의 수평 스플릿 뷰.
-* **Tablet**: 좌우 1:1 대칭 분할 (`w-full md:w-1/2 flex md:flex-row`). 에디터와 ERD가 각각 50% 균등 분할.
-* **Mobile (특화 인터랙션)**:
-  * 작은 모바일 화면에서 에디터와 ERD를 동시 렌더링하지 않고, **ERD 캔버스 전용 뷰**를 전면에 배치.
-  * **2차원 패닝 뷰포트**: 캔버스를 `overflow-x-auto overflow-y-auto cursor-grab`으로 구성하여 손가락 드래그로 넓은 ERD 테이블 관계도를 탐색.
-  * **플로팅 줌 컨트롤**: 우측 상단에 줌 인/아웃/화면맞춤 버튼 클러스터를 반투명 오버레이(`backdrop-blur shadow-lg`)로 제공.
-  * **하단 상태 플로팅 바**: 바텀 네비게이션 바로 위(`fixed bottom-14`)에 `Valid`, 테이블 수, `Export SQL` 액션 버튼을 고정 제공.
-
-### 5.5. 간격 체계 (Spacing Scale - 4px 배수)
-| 토큰명 | 값 (rem / px) | 데스크톱 용도 | 모바일/태블릿 적응 |
-|---|---|---|---|
-| `space-xs` | `0.25rem` (4px) | 인라인 아이콘 간격, 뱃지 패딩 | 동일 유지 |
-| `space-sm` | `0.5rem` (8px) | 콤팩트 리스트 아이템 간격 | 콤팩트 카드 내부 여백 |
-| `gutter` / `space-md` | `0.75rem` (12px) | 카드 내부 여백, 그리드 거터 | 모바일 표준 여백 (`px-3`, `gap-3`) |
-| `margin` / `space-lg` | `1rem` (16px) | 페이지 바깥 패딩, 주요 섹션 간격 | 태블릿 표준 패딩 (`p-4`), 섹션 간격 |
-| `space-xl` | `1.5rem` (24px) | 대형 섹션 헤더 및 블록 구분 | 모바일에서는 `space-lg`(16px)로 축소 적용 |
-
-### 5.6. 모서리 곡률 (Border Radius Scale)
-| 토큰명 | 값 (rem / px) | 실제 적용 대상 |
-|---|---|---|
-| `DEFAULT` / `sm` | `0.125rem` (2px) | 스크롤바 썸, 소형 상태 태그 |
-| `lg` / `md` | `0.25rem` (4px) | 버튼, 인풋 필드, 뱃지, 체크박스 |
-| `xl` | `0.5rem` (8px) | 카드, 모달 팝오버, 코드 블록, 네비게이션 탭, 아바타 |
-| `full` | `0.75rem` (12px 이상) | 원형 상태 표시 점, 프로그레스 바 트랙, 모바일 둥근 아이콘 배경 |
+* **좌측 고정 사이드바 (`SideNavBar`, 240px)**:
+  * 배경: `#FFFFFF`, 우측 1px 경계선 `#E5E7EB`.
+  * 상단 브랜드 로고(`my-space v2`) 및 `+ 빠른 추가` 액션 버튼.
+  * `공간(Spaces)` 섹션과 `도구(Tools)` 섹션을 시각적으로 그룹화.
+* **상단 유틸리티 헤더 (`TopNavBar`, 56px)**:
+  * 브레드크럼(예: `도구 > 문서 도구 > PDF 병합`), 보안 상태 칩(`● 검토 초안 (Review Draft)` / `● 로컬 저장됨 14:32`), 사용자 프로필.
+* **메인 작업 공간 (`MainWorkspace`)**:
+  * 배경: `#F7F8FA`, 본문 패널 너비 `1280px` 기준 중앙 정렬, 상하좌우 패딩 24px/32px.
 
 ---
 
-## 6. Design System Notes for Stitch (향후 화면 생성 가이드)
+## 5. Screen & Component Detailed Specifications (화면별 확정 규격)
 
-향후 Stitch MCP(`generate_screen_from_text`, `generate_variants`, `edit_screens`)를 사용해 신규 화면을 생성하거나 수정할 때는 대상 디바이스 티어에 맞춰 다음 프롬프트 규칙을 준수해야 합니다.
+Figma `02 · 제품 화면`의 4대 프로토타입 플로우(Flow 1~4) 및 승인 규격을 충실히 반영합니다.
 
-### 6.1. 공통 테마 프롬프트 키워드
-* `"Dark mode, deep zinc tones #12131a canvas and #0d0e15 lowest container"`
-* `"Minimalist utilitarian technical interface for software engineers"`
-* `"Zero heavy drop shadows, use crisp 1px borders (#424754) and tonal layer hierarchy"`
-* `"Font stack: Geist for UI headings and body, Pretendard for Korean glyphs, JetBrains Mono for monospace, telemetry metrics, and keyboard shortcuts"`
+### 5.1. 노트 스튜디오 (`SCR-010`, Flow 1)
+* **3단 레이아웃**: 폴더/태그 트리(좌측 220px) ➔ 문서 목록(중앙 280px) ➔ 마크다운 에디터 및 렌더러(우측 가변).
+* **3대 뷰 모드 세그먼트 토글**:
+  * 에디터 상단 툴바 우측에 `[편집만 | 나란히 보기 | 미리보기]` 버튼 그룹 배치.
+  * **편집만 (Edit Only)**: 입력 폼을 전폭으로 확장하여 글쓰기 몰입 환경 제공.
+  * **나란히 보기 (Split View)**: 좌측 에디터 50% : 우측 렌더링 미리보기 50% 동기화 스크롤 뷰.
+  * **미리보기 (Preview Only)**: 렌더링된 마크다운 문서 최종 뷰(타이틀, 태그, 본문, 체크리스트, 코드 블록).
 
-### 6.2. 디바이스별 특화 셸 프롬프트 규칙
-* **Desktop 화면 생성 시**:
-  * `"Fixed left sidebar (240px width, w-60) with my-space logo, navigation links, AI Studio section, and process engine footer"`
-  * `"Sticky top bar (48px height) with full breadcrumbs, KR/EN language toggle, version status chip, and profile badge"`
-  * `"Main content with pl-60 offset, max-w-7xl centered container, and 3-column bento grid"`
-* **Tablet 화면 생성 시**:
-  * `"Fixed icon-only left sidebar (64px width, w-16) with μ square icon and vertical icon navigation tabs"`
-  * `"Sticky compact top bar (48px height) with concise title and status badge"`
-  * `"Main content with pl-16 offset, 2-column reflowed grid (grid-cols-2), and IDE-style bottom status bar (h-7)"`
-* **Mobile 화면 생성 시**:
-  * `"No sidebar (aside omitted). Fixed bottom navigation bar (56px height, h-14) with 5 horizontal items (icon + label stacked) in #0d0e15 background"`
-  * `"Sticky mobile header (48px height) with 28px brand icon (μ), my-space title, and v0.1 badge"`
-  * `"Main content with full width, max-w-lg centered, px-3.5 padding, and mandatory pb-20 bottom padding to prevent bottom nav overlap"`
-  * `"Convert grids into 1-column vertical stack with compact horizontal cards"`
-  * `"For complex diagrams like DBML ERD, provide a 2D panning viewport (overflow-x-auto overflow-y-auto cursor-grab) with a floating zoom toolbar"`
+### 5.2. 피드 리더 (`SCR-020`, Flow 2)
+* **2단 레이아웃**: 좌측 피드 리스트(360px) ➔ 우측 아티클 원문 뷰어(가변).
+* **상단 툴바 액션 버튼**:
+  * `[⚙️ 구독 및 키워드 관리]`: RSS 소스 및 필터링 관리 모달 호출.
+  * `[✓ 모두 읽음 처리]`: 클릭 시 현재 뷰의 읽지 않은 모든 글을 즉시 읽음 처리(텍스트 Dimmed 전환).
+* **4대 관리 모달 다이얼로그 규격**:
+  * `키워드 필터`: 헤더 우측 드롭다운 팝오버(관심 키워드 칩 및 제외 키워드 토글).
+  * `키워드 설정`: 모달 다이얼로그(관심 키워드 `#NestJS`, `#React` 가중치 및 순위 조절).
+  * `제외 규칙`: 모달 다이얼로그(광고/채용 차단 규칙 `-채용`, `-광고` 등).
+  * `삭제 확인`: 컨펌 팝업(`[취소]`, `[삭제]` 위험 버튼).
+
+### 5.3. 개발자 도구: Cron 해석 및 생성기 (`SCR-058/059`, Flow 3)
+* **상단 양방향 세그먼트 탭**: `[● 표현식 해석] | [주기로 크론 생성]`
+* **생성된 크론 표현식 박스**:
+  * 배경: `#F1F5F9`, 보더 `#CBD5E1`, 모노스페이스 볼드 폰트 (`*/15 * * * *`), 우측 `[복사]` 버튼.
+  * 5개 필드 분해 칩: `1. 분(*/15)`, `2. 시(*)`, `3. 일(*)`, `4. 월(*)`, `5. 요일(*)`.
+* **한국어 자연어 해석 카드**:
+  * “매일 15분마다 실행됩니다.”, 일일 총 96회 실행, 표준 POSIX 호환 안내.
+* **다음 5회 실행 예정 일시 미리보기**: KST 기준 즉시 계산된 시뮬레이션 목록 5건 출력.
+* **역생성 빌더 4대 주기 카드 (Flow 3 상태별 화면)**:
+  1. `매 15분마다`: n분 주기 선택 폼.
+  2. `매시간/매분`: 정각 및 분 단위 지정 폼.
+  3. `매월 특정일`: 매월 1일/말일/지정 일자 선택기.
+  4. `사용자 정의 고급`: 5필드 직접 조작 모드.
+
+### 5.4. 문서 도구: PDF 병합 및 관리 (`SCR-051`, Flow 4)
+* **파일 드롭존 (`Dropzone Area`)**:
+  * 테두리: `2px dashed #CBD5E1`, 모서리 `16px`, 배경 `#FFFFFF`.
+  * 호버 시 보더 `#2457D6`, 배경 `#EEF2FF` 전환.
+  * "최대 50MB · 여러 파일 다중 선택 가능" 안내.
+* **업로드된 파일 목록 행 (`File List Row`)**:
+  * 좌측 6점 드래그 핸들 아이콘(`:::`, `cursor: grab`).
+  * 순번(1, 2, ...), 빨간색 PDF 포맷 뱃지, 파일명, 페이지 수/용량 표시.
+  * 우측 순서 변경 버튼(`↑`, `↓`) 및 삭제 버튼(`🗑`, Danger Red 호버).
+  * 상단 안내 배너: "ⓘ ⠇ 드래그 핸들: 마우스 오버 시 cursor: grab · ↑ / ↓ 버튼으로도 순서를 바꿀 수 있습니다."
+* **병합 완료 결과 패널 (`Merge Result Panel`)**:
+  * 성공 배지, 병합된 총 페이지 수 및 압축된 용량 요약 표시.
+  * `[다운로드]` Primary 버튼 및 `[새 병합 시작]` 버튼.
+
+### 5.5. 모바일 대시보드 규격 (`375px 모바일 뷰`)
+* **화면 너비**: `375px (최대 가로 420px 중앙 정렬)`.
+* **카드 레이아웃**:
+  * 상단 알림 및 새 노트 작성 CTA.
+  * 빠른 도구 실행 2x2 그리드 (`PDF 병합`, `이미지 압축`, `Cron 해석`, `단가 비교`).
+  * 다가오는 일정 및 갱신 D-day 뱃지(`D-5`, `D-14`, `D-30`).
+* **모바일 하단 탭바 & Safe Area**:
+  * **전체 높이**: `90px` (`탭바 본체 56px` + `Safe Area Bottom 34px`).
+  * **CSS 여백 공식**: `padding-bottom: calc(56px + env(safe-area-inset-bottom, 34px));`
+  * **홈 인디케이터 바**: 가로 `134px`, 높이 `5px`, 모서리 `rounded-full` (`9999px`), 색상 `#111827` (또는 `#9CA3AF`).
+
+---
+
+## 6. Development Rules & Prohibitions (구현 원칙 및 금지 사항)
+
+1. **임의 외부 UI 라이브러리 추가 금지**:
+   * Tailwind CSS, shadcn/ui 등은 설치되어 있지 않으며, 순수 Vanilla CSS와 정의된 디자인 토큰(`--color-*`)만으로 컴포넌트를 작성합니다.
+2. **로컬 퍼스트 보안 약속 준수**:
+   * 파일 업로드 컴포넌트는 백엔드 전송 API를 호출하지 않고, WebAssembly(Rust/C++) 또는 브라우저 로컬 엔진 인메모리에서 처리합니다. (단, 암호화 PDF 분할/해제 등 백엔드 명세에 명시된 기능 제외)
+3. **토큰 불일치 방지**:
+   * 하드코딩된 임의의 Hex 컬러코드 사용을 금지하며, 반드시 상기 명시된 디자인 토큰 변수를 사용합니다.
