@@ -13,6 +13,13 @@ const MarkdownDocsPage = lazy(
   () => import('../pages/markdown-docs/MarkdownDocsPage'),
 );
 const AiWorkspacePage = lazy(() => import('../pages/ai/AiWorkspacePage'));
+const ToolsHubPage = lazy(() => import('../pages/tools/ToolsHubPage'));
+const CronToolPage = lazy(() => import('../pages/tools/dev/CronToolPage'));
+const RegexToolPage = lazy(() => import('../pages/tools/dev/RegexToolPage'));
+const JwtToolPage = lazy(() => import('../pages/tools/dev/JwtToolPage'));
+const TimestampToolPage = lazy(
+  () => import('../pages/tools/dev/TimestampToolPage'),
+);
 const PlaceholderPage = lazy(
   () => import('../pages/placeholder/PlaceholderPage'),
 );
@@ -146,14 +153,7 @@ export function App({ initialUser }: AppProps = {}) {
             {/* 도구 영역 (/tools, /tools/*) */}
             <Route
               path="tools"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-050"
-                  title="도구 탐색 카탈로그"
-                  description="문서, 이미지, 개발, 계산기 4개 분야의 15종 클라이언트·로컬 도구를 탐색합니다."
-                  icon="build"
-                />,
-              )}
+              element={withSuspense(<ToolsHubPage />)}
             />
             <Route
               path="tools/documents/pdf"
@@ -236,47 +236,19 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="tools/development/cron"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-058"
-                  title="Cron 해석·생성"
-                  description="5필드 Cron 표현식을 한국어 자연어로 해석하고 다음 5회 실행 시각을 확인합니다."
-                  icon="schedule"
-                />,
-              )}
+              element={withSuspense(<CronToolPage />)}
             />
             <Route
               path="tools/development/regex"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-059"
-                  title="정규식 테스터"
-                  description="정규표현식 패턴·플래그·캡처 그룹 매치 결과를 실시간으로 검증합니다."
-                  icon="regular_expression"
-                />,
-              )}
+              element={withSuspense(<RegexToolPage />)}
             />
             <Route
               path="tools/development/jwt"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-060"
-                  title="JWT 디코더·검증"
-                  description="JSON Web Token의 Header/Payload와 만료 클레임을 서버 전송 없이 로컬 분석합니다."
-                  icon="key"
-                />,
-              )}
+              element={withSuspense(<JwtToolPage />)}
             />
             <Route
               path="tools/development/timestamp"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-061"
-                  title="타임스탬프 변환"
-                  description="Epoch 초·밀리초와 ISO 8601 / KST 일시를 양방향으로 즉시 변환합니다."
-                  icon="update"
-                />,
-              )}
+              element={withSuspense(<TimestampToolPage />)}
             />
 
             {/* 계산기 도구 (SCR-062 ~ SCR-066) */}

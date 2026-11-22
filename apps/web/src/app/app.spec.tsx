@@ -157,7 +157,7 @@ describe('App', () => {
       await waitFor(
         () => {
           expect(
-            screen.getByRole('heading', { name: '도구 탐색 카탈로그' }),
+            screen.getByRole('heading', { name: '도구 목록' }),
           ).toBeTruthy();
         },
         { timeout: 5000 },
@@ -204,7 +204,7 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
-      expect(screen.getByText('SCR-060')).toBeTruthy();
+      expect(screen.getByText(/100% 로컬 디코딩 · 서버 전송 없음/)).toBeTruthy();
       unmountJwt();
 
       renderApp(['/tools/calculator/dutchpay']);
