@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Placeholder & Status Card Styles
+   Placeholder & Status Card Styles (my-space v2 · Light Mode)
    ========================================================================== */
 
 .status-page-card {
@@ -7,24 +7,25 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 80px 24px;
+  padding: 64px 24px;
   text-align: center;
-  background-color: var(--surface-container-low);
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-xl);
-  margin-top: 24px;
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-sm);
+  margin-top: 16px;
 }
 
 .status-icon-box {
   width: 56px;
   height: 56px;
-  border-radius: var(--radius-xl);
-  background-color: var(--surface-container-highest);
-  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface-active);
+  border: 1px solid rgba(36, 87, 214, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary);
+  color: var(--color-action-primary);
   margin-bottom: 16px;
 }
 
@@ -32,32 +33,45 @@
   font-size: 28px;
 }
 
-.status-page-title {
-  font-size: 20px;
+.status-screen-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 600;
-  color: var(--on-surface);
+  color: var(--color-action-primary);
+  background-color: var(--color-surface-active);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  margin-bottom: 8px;
+}
+
+.status-page-title {
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--color-text-primary);
   margin-bottom: 8px;
 }
 
 .status-page-desc {
-  font-size: 13px;
-  color: var(--on-surface-variant);
-  max-width: 420px;
-  line-height: 1.5;
-  margin-bottom: 24px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  max-width: 460px;
+  line-height: 1.6;
+  margin-bottom: 20px;
 }
 
 .status-page-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-container-highest);
-  border: 1px solid var(--outline-variant);
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-status-warning-bg);
+  border: 1px solid rgba(138, 83, 0, 0.24);
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-status-warning);
   margin-bottom: 24px;
 }
 
@@ -65,26 +79,27 @@
   width: 6px;
   height: 6px;
   border-radius: var(--radius-full);
-  background-color: var(--tertiary);
+  background-color: var(--color-status-warning);
 }
 
 .status-action-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 16px;
-  background-color: var(--on-surface);
-  color: var(--surface-dim);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 600;
+  height: 40px;
+  padding: 0 16px;
+  background-color: var(--color-action-primary);
+  color: var(--color-action-on-primary);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 500;
   transition: background-color 0.12s ease;
 }
 
 .status-action-link .material-symbols-outlined {
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .status-action-link:hover {
-  background-color: #ffffff;
+  background-color: var(--color-action-primary-hover);
 }

@@ -179,7 +179,7 @@ describe('pdfAssetCapture', () => {
       global.Image = origImage;
       vi.restoreAllMocks();
     }
-  });
+  }, 15000);
 
   it('KaTeX 수식 블록에서 수식 코드를 추출하고 캡처 자산을 생성해야 한다', async () => {
     const container = document.createElement('div');

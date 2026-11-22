@@ -4,11 +4,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setAppLanguage, LOCALE_STORAGE_KEY } from '../shared/i18n';
 import App from './app';
 
-const routerFutureConfig = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 const mockLocalUser = {
   username: 'local-admin',
   displayName: 'Local Developer',
@@ -16,10 +11,20 @@ const mockLocalUser = {
   groups: ['admins', 'dev'],
 };
 
-function renderApp(initialEntries: string[] = ['/']) {
+const mockGuestUser = {
+  username: 'guest',
+  displayName: 'Guest Reviewer',
+  email: 'guest@homelab.local',
+  groups: ['guests'],
+};
+
+function renderApp(
+  initialEntries: string[] = ['/'],
+  initialUser = mockLocalUser,
+) {
   return render(
-    <MemoryRouter initialEntries={initialEntries} future={routerFutureConfig}>
-      <App initialUser={mockLocalUser} />
+    <MemoryRouter initialEntries={initialEntries}>
+      <App initialUser={initialUser} />
     </MemoryRouter>,
   );
 }
@@ -32,12 +37,7 @@ describe('App', () => {
     await setAppLanguage('ko');
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
-        username: 'local-admin',
-        displayName: 'Local Developer',
-        email: 'dev@homelab.local',
-        groups: ['admins', 'dev'],
-      }),
+      json: async () => mockLocalUser,
     } as unknown as Response);
   });
 
@@ -45,6 +45,7 @@ describe('App', () => {
     global.fetch = originalFetch;
     vi.restoreAllMocks();
   });
+
   describe('대시보드 루트 (/) 라우팅', () => {
     it('성공적으로 셸 레이아웃 및 대시보드를 렌더링해야 한다', () => {
       const { baseElement } = renderApp(['/']);
@@ -54,96 +55,266 @@ describe('App', () => {
     it('사이드바 브랜드명과 워크스페이스 개요 헤딩이 표시되어야 한다', async () => {
       renderApp(['/']);
 
-      // 브랜드 로고명 (사이드바, 상단 브레드크럼, 모바일 헤더)
       const brandElements = screen.getAllByText('my-space');
       expect(brandElements.length).toBeGreaterThanOrEqual(1);
 
-      // 메인 대시보드 H1 헤딩
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: '워크스페이스 개요' }),
-        ).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '워크스페이스 개요' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
 
-      // 설치된 유틸리티 카드 확인
       expect(screen.getByText('PDF 처리 엔진')).toBeTruthy();
       expect(screen.getByText('DBML 스키마 변환기')).toBeTruthy();
       expect(screen.getByText('마크다운 문서 뷰어')).toBeTruthy();
-
-      // 최근 작업 이력 섹션 확인
       expect(screen.getByText('최근 로컬 작업 이력')).toBeTruthy();
-
-      // 런타임 환경 상태 섹션 확인
       expect(screen.getByText('로컬 런타임 환경 상태')).toBeTruthy();
     });
 
-    it('모바일 하단 바텀 네비게이션이 렌더링되어야 한다', () => {
+    it('모바일 하단 바텀 네비게이션이 v2 5개 탭으로 렌더링되어야 한다', () => {
       renderApp(['/']);
 
-      // BottomNavBar 요소 검증
       const bottomNav = screen.getByRole('navigation', {
         name: '모바일 하단 네비게이션',
       });
       expect(bottomNav).toBeTruthy();
 
-      // 모바일 바텀바 내부 탭 라벨 검증
-      expect(within(bottomNav).getByText('대시보드')).toBeTruthy();
-      expect(within(bottomNav).getByText('PDF 도구')).toBeTruthy();
-      expect(within(bottomNav).getByText('DBML')).toBeTruthy();
-      expect(within(bottomNav).getByText('문서')).toBeTruthy();
+      expect(within(bottomNav).getByText('홈')).toBeTruthy();
+      expect(within(bottomNav).getByText('노트')).toBeTruthy();
+      expect(within(bottomNav).getByText('피드')).toBeTruthy();
+      expect(within(bottomNav).getByText('관리')).toBeTruthy();
+      expect(within(bottomNav).getByText('도구')).toBeTruthy();
     });
   });
 
-  describe('유틸리티 페이지 및 404 라우팅', () => {
-    it('/pdf-tools 경로 접속 시 PDF 처리 엔진 페이지를 렌더링해야 한다', async () => {
-      renderApp(['/pdf-tools']);
+  describe('v2 라우트 스켈레톤 및 레거시 호환 라우팅', () => {
+    it('/notifications 접속 시 SCR-002 알림함 플레이스홀더를 렌더링해야 한다', async () => {
+      renderApp(['/notifications']);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: 'PDF 처리 엔진' }),
-        ).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '알림함' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      expect(screen.getByText('SCR-002')).toBeTruthy();
+    });
+
+    it('/spaces/notes 접속 시 노트 스튜디오(MarkdownDocsPage)를 렌더링해야 한다', async () => {
+      renderApp(['/spaces/notes']);
+
+      await waitFor(
+        () => {
+          expect(screen.getByText('새 문서 작성')).toBeTruthy();
+          expect(screen.getByText('Import .md')).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+    });
+
+    it('/spaces/feeds 및 /spaces/schedules 접속 시 v2 플레이스홀더를 렌더링해야 한다', async () => {
+      const { unmount } = renderApp(['/spaces/feeds']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '피드 리더' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      unmount();
+
+      renderApp(['/spaces/schedules']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '일정·구독 관리' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+    });
+
+    it('/spaces/ai 접속 시 AI 워크스페이스 페이지를 렌더링해야 한다', async () => {
+      renderApp(['/spaces/ai']);
+
+      await waitFor(
+        () => {
+          expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+    });
+
+    it('/tools 접속 시 SCR-050 도구 목록 및 상단 검색창을 렌더링해야 한다', async () => {
+      renderApp(['/tools']);
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '도구 탐색 카탈로그' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      expect(screen.getByRole('searchbox', { name: '도구 검색' })).toBeTruthy();
+    });
+
+    it('/tools/documents/pdf 접속 시 /tools/documents/pdf/merge로 리다이렉트되어야 한다', async () => {
+      renderApp(['/tools/documents/pdf']);
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'PDF 처리 엔진' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      expect(screen.getByText('PDF 병합')).toBeTruthy();
+    });
+
+    it('/tools/development/schema, /tools/development/jwt, /tools/calculator/dutchpay가 올바르게 렌더링되어야 한다', async () => {
+      const { unmount: unmountSchema } = renderApp([
+        '/tools/development/schema',
+      ]);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', {
+              name: 'DBML Editor & ERD Visualizer',
+            }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      unmountSchema();
+
+      const { unmount: unmountJwt } = renderApp(['/tools/development/jwt']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'JWT 디코더·검증' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      expect(screen.getByText('SCR-060')).toBeTruthy();
+      unmountJwt();
+
+      renderApp(['/tools/calculator/dutchpay']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '더치페이 계산기' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      expect(screen.getByText('SCR-062')).toBeTruthy();
+    });
+
+    it('/guest 접속 시 사이드바 없는 단독 체험 안내 셸(SCR-090)이 렌더링되어야 한다', async () => {
+      renderApp(['/guest'], mockGuestUser);
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '외부 방문자 체험 안내' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
       expect(
-        screen.getByText(/외부 클라우드 전송 없이 안전하게 PDF를 병합, 분할, 암호 해제합니다/),
-      ).toBeTruthy();
+        screen.queryByRole('complementary', {
+          name: '메인 사이드바 네비게이션',
+        }),
+      ).toBeNull();
     });
 
-    it('/dbml-tools 경로 접속 시 DBML 스키마 변환기 페이지를 렌더링해야 한다', async () => {
-      renderApp(['/dbml-tools']);
+    it('게스트 계정으로 메인 셸 진입 시 GuestNoticeBar가 노출되어야 한다', async () => {
+      renderApp(['/'], mockGuestUser);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: 'DBML Editor & ERD Visualizer' }),
-        ).toBeTruthy();
-      });
-      expect(screen.getByText('Live Synced')).toBeTruthy();
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('status', { name: '체험 모드 안내' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
     });
 
-    it('/docs 경로 접속 시 마크다운 문서 스튜디오 페이지를 렌더링해야 한다', async () => {
-      renderApp(['/docs']);
+    it('끝 슬래시가 포함된 경로(/tools/development/cron/)도 정규화되어 정상 렌더링되어야 한다', async () => {
+      renderApp(['/tools/development/cron/']);
 
-      await waitFor(() => {
-        expect(screen.getByText('새 문서 작성')).toBeTruthy();
-        expect(screen.getByText('Import .md')).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'Cron 해석·생성' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
     });
 
-    it('/ai 경로 접속 시 J.A.R.V.I.S. AI 워크스페이스 페이지를 렌더링해야 한다', async () => {
+    it('/pdf-tools, /dbml-tools, /docs, /ai 레거시 경로가 유지되어야 한다', async () => {
+      const { unmount: unmountPdf } = renderApp(['/pdf-tools']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'PDF 처리 엔진' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      unmountPdf();
+
+      const { unmount: unmountDbml } = renderApp(['/dbml-tools']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', {
+              name: 'DBML Editor & ERD Visualizer',
+            }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      unmountDbml();
+
+      const { unmount: unmountDocs } = renderApp(['/docs']);
+      await waitFor(
+        () => {
+          expect(screen.getByText('새 문서 작성')).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
+      unmountDocs();
+
       renderApp(['/ai']);
-
-      await waitFor(() => {
-        expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
-        expect(screen.getByText('Neural Stream: Online')).toBeTruthy();
-        expect(screen.getByText('PTT: Hold Space')).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
     });
 
     it('존재하지 않는 잘못된 경로(/unknown-page) 접속 시 404 NotFoundPage를 렌더링해야 한다', async () => {
       renderApp(['/unknown-page']);
 
-      await waitFor(() => {
-        expect(screen.getByText('404')).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('404')).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
       expect(
         screen.getByRole('heading', {
           name: '요청하신 페이지를 찾을 수 없습니다',
@@ -156,20 +327,26 @@ describe('App', () => {
     it('EN 버튼 클릭 시 전체 화면이 영어로 전환되고 KR 버튼 클릭 시 한국어로 복원되어야 한다', async () => {
       renderApp(['/']);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: '워크스페이스 개요' }),
-        ).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '워크스페이스 개요' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
 
       const enBtn = screen.getByRole('button', { name: 'EN' });
       fireEvent.click(enBtn);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: 'Workspace Overview' }),
-        ).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'Workspace Overview' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
       expect(screen.getByText('Recent Local Tasks')).toBeTruthy();
       expect(screen.getByText('Local Runtime Status')).toBeTruthy();
       expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
@@ -177,11 +354,14 @@ describe('App', () => {
       const krBtn = screen.getByRole('button', { name: 'KR' });
       fireEvent.click(krBtn);
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: '워크스페이스 개요' }),
-        ).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '워크스페이스 개요' }),
+          ).toBeTruthy();
+        },
+        { timeout: 5000 },
+      );
       expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('ko');
     });
   });

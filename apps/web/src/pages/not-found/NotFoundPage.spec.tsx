@@ -3,13 +3,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { describe, it, expect } from 'vitest';
 import { NotFoundPage } from './NotFoundPage';
 
-const routerFutureConfig = {
-  v7_startTransition: true,
-  v7_relativeSplatPath: true,
-} as const;
-
 function renderWithRouter(ui: React.ReactElement) {
-  return render(<BrowserRouter future={routerFutureConfig}>{ui}</BrowserRouter>);
+  return render(<BrowserRouter>{ui}</BrowserRouter>);
 }
 
 describe('NotFoundPage', () => {

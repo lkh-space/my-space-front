@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import '../../shared/i18n';
@@ -64,10 +64,20 @@ function getDomainErrorMessage(err: unknown, t: TFunction): string {
   return t('pdfTools.alerts.errors.networkError');
 }
 
-export const PdfToolsPage: React.FC = () => {
+export interface PdfToolsPageProps {
+  initialMode?: PdfOperationMode;
+}
+
+export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
+  initialMode = 'merge',
+}) => {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<PdfOperationMode>('merge');
+  const [mode, setMode] = useState<PdfOperationMode>(initialMode);
   const [files, setFiles] = useState<SelectedPdfFile[]>([]);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [splitRangeInput, setSplitRangeInput] = useState<string>('');
   const [unlockPassword, setUnlockPassword] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);

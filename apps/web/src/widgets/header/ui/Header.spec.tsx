@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { AuthProvider, CurrentUser } from '../../../entities/auth';
 import * as authApi from '../../../entities/auth/api/authApi';
 import { setAppLanguage, LOCALE_STORAGE_KEY } from '../../../shared/i18n';
+
+const LocationProbe = () => {
+  const location = useLocation();
+  return <div data-testid="location-search">{location.search}</div>;
+};
 
 describe('Header & UserProfileBadge Component', () => {
   beforeEach(async () => {
@@ -13,11 +18,15 @@ describe('Header & UserProfileBadge Component', () => {
     await setAppLanguage('ko');
   });
 
-  const renderWithProviders = (user: CurrentUser | null) => {
+  const renderWithProviders = (
+    user: CurrentUser | null,
+    initialEntries: string[] = ['/'],
+  ) => {
     return render(
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={initialEntries}>
         <AuthProvider initialUser={user} initialLoading={false}>
           <Header />
+          <LocationProbe />
         </AuthProvider>
       </MemoryRouter>,
     );
@@ -76,7 +85,6 @@ describe('Header & UserProfileBadge Component', () => {
 
     renderWithProviders(localUser);
 
-    // 인라인 빠른 로그아웃 버튼 클릭
     const logoutBtn = screen.getByRole('button', { name: '로그아웃' });
     fireEvent.click(logoutBtn);
 
@@ -98,14 +106,13 @@ describe('Header & UserProfileBadge Component', () => {
     });
     fireEvent.click(profileChip);
 
-    // 드롭다운 내부 정보 확인
     expect(screen.getByText('@local-admin')).toBeTruthy();
     expect(screen.getByText('dev@homelab.local')).toBeTruthy();
     expect(screen.getByText('admins')).toBeTruthy();
     expect(screen.getByText('dev')).toBeTruthy();
   });
 
-  it('상단 언어 전환 버튼(EN / KR) 클릭 시 헤더 브레드크럼과 배지 라벨이 즉시 전환되어야 한다', async () => {
+  it('상단 언어 전환 버튼(EN / KR) 클릭 시 v2 브레드크럼과 배지 라벨이 즉시 전환되어야 한다', async () => {
     const localUser: CurrentUser = {
       username: 'local-admin',
       displayName: 'Local Developer',
@@ -115,26 +122,55 @@ describe('Header & UserProfileBadge Component', () => {
 
     renderWithProviders(localUser);
 
-    expect(screen.getByText('워크스페이스')).toBeTruthy();
-    expect(screen.getByText('대시보드')).toBeTruthy();
+    expect(screen.getByText('공간')).toBeTruthy();
+    const homeBreadcrumb = screen.getByText('홈');
+    expect(homeBreadcrumb.getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('[로컬 개발]')).toBeTruthy();
 
-    // EN 버튼 클릭
     const enButton = screen.getByRole('button', { name: 'EN' });
     fireEvent.click(enButton);
 
-    expect(await screen.findByText('Workspace')).toBeTruthy();
-    expect(screen.getByText('Dashboard')).toBeTruthy();
+    expect(await screen.findByText('Spaces')).toBeTruthy();
+    expect(screen.getByText('Home')).toBeTruthy();
     expect(screen.getByText('[Local Dev]')).toBeTruthy();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
 
-    // KR 버튼 클릭 시 한국어로 복귀
     const krButton = screen.getByRole('button', { name: 'KR' });
     fireEvent.click(krButton);
 
-    expect(await screen.findByText('워크스페이스')).toBeTruthy();
-    expect(screen.getByText('대시보드')).toBeTruthy();
+    expect(await screen.findByText('공간')).toBeTruthy();
+    expect(screen.getByText('홈')).toBeTruthy();
     expect(screen.getByText('[로컬 개발]')).toBeTruthy();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('ko');
+  });
+
+  it('알림함 링크가 /notifications로 연결되고 dark_mode 테마 버튼은 제거되어야 한다', () => {
+    renderWithProviders(null);
+
+    const notificationsLink = screen.getByRole('link', { name: '알림함' });
+    expect(notificationsLink.getAttribute('href')).toBe('/notifications');
+    expect(screen.queryByRole('button', { name: /테마/ })).toBeNull();
+  });
+
+  it('도구 검색창은 /tools 경로에서만 표시되고 URL ?q= 쿼리와 동기화되어야 한다', () => {
+    const { unmount } = renderWithProviders(null, ['/']);
+    expect(screen.queryByRole('search')).toBeNull();
+    unmount();
+
+    renderWithProviders(null, ['/tools?category=dev']);
+    const searchInput = screen.getByRole('searchbox', { name: '도구 검색' });
+    fireEvent.change(searchInput, { target: { value: 'jwt' } });
+    expect(screen.getByTestId('location-search').textContent).toContain(
+      'q=jwt',
+    );
+    expect(screen.getByTestId('location-search').textContent).toContain(
+      'category=dev',
+    );
+
+    const clearBtn = screen.getByRole('button', { name: '검색어 지우기' });
+    fireEvent.click(clearBtn);
+    expect(screen.getByTestId('location-search').textContent).toBe(
+      '?category=dev',
+    );
   });
 });

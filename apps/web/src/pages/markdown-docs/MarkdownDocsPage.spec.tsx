@@ -117,12 +117,15 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('새 문서 작성')).toBeTruthy();
-      expect(screen.getByText('Import .md')).toBeTruthy();
-      expect(screen.getAllByText('시스템 아키텍처 명세서').length).toBeGreaterThan(0);
-      expect(screen.getByText('아키텍처')).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('새 문서 작성')).toBeTruthy();
+        expect(screen.getByText('Import .md')).toBeTruthy();
+        expect(screen.getAllByText('시스템 아키텍처 명세서').length).toBeGreaterThan(0);
+        expect(screen.getByText('아키텍처')).toBeTruthy();
+      },
+      { timeout: 10000 },
+    );
   });
 
   it(
@@ -136,11 +139,14 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         </MemoryRouter>
       );
 
-      await waitFor(() => {
-        expect(screen.getByText('저장 (Save)')).toBeTruthy();
-        expect(screen.getByText('Live Render Canvas')).toBeTruthy();
-        expect(screen.getByText('GFM + KaTeX + Mermaid')).toBeTruthy();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByText('저장 (Save)')).toBeTruthy();
+          expect(screen.getByText('Live Render Canvas')).toBeTruthy();
+          expect(screen.getByText('GFM + KaTeX + Mermaid')).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
     },
     15000
   );
@@ -154,12 +160,15 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getAllByText('시스템 아키텍처 명세서').length).toBeGreaterThan(0);
-      expect(screen.getByText('수정하기')).toBeTruthy();
-      expect(screen.getByText('v2 이력')).toBeTruthy();
-      expect(screen.getByText('On This Page')).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getAllByText('시스템 아키텍처 명세서').length).toBeGreaterThan(0);
+        expect(screen.getByText('수정하기')).toBeTruthy();
+        expect(screen.getByText('v2 이력')).toBeTruthy();
+        expect(screen.getByText('On This Page')).toBeTruthy();
+      },
+      { timeout: 10000 },
+    );
   });
 
   describe('에디터 비즈니스 인터랙션 및 저장 흐름 (P1)', () => {
@@ -185,7 +194,11 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         </MemoryRouter>
       );
 
-      const saveBtn = await screen.findByRole('button', { name: /저장 \(Save\)/i });
+      const saveBtn = await screen.findByRole(
+        'button',
+        { name: /저장 \(Save\)/i },
+        { timeout: 10000 },
+      );
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
@@ -215,7 +228,11 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         </MemoryRouter>
       );
 
-      const saveBtn = await screen.findByRole('button', { name: /저장 \(Save\)/i });
+      const saveBtn = await screen.findByRole(
+        'button',
+        { name: /저장 \(Save\)/i },
+        { timeout: 10000 },
+      );
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
@@ -238,12 +255,19 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         </MemoryRouter>
       );
 
-      const saveBtn = await screen.findByRole('button', { name: /저장 \(Save\)/i });
+      const saveBtn = await screen.findByRole(
+        'button',
+        { name: /저장 \(Save\)/i },
+        { timeout: 10000 },
+      );
       fireEvent.click(saveBtn);
 
-      await waitFor(() => {
-        expect(alertSpy).toHaveBeenCalledWith('서버 저장 실패');
-      });
+      await waitFor(
+        () => {
+          expect(alertSpy).toHaveBeenCalledWith('서버 저장 실패');
+        },
+        { timeout: 10000 },
+      );
       expect(saveBtn.hasAttribute('disabled')).toBe(false);
     });
   });

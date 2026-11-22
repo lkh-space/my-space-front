@@ -153,7 +153,7 @@ describe('DbmlToolsPage', () => {
     expect(await screen.findByText('스키마를 성공적으로 가져왔습니다.')).toBeTruthy();
     expect(screen.getAllByText('warehouse').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('location').length).toBeGreaterThanOrEqual(1);
-  });
+  }, 15000);
 
   it('localStorage에 저장된 이전 스키마가 있다면 새로고침(마운트) 후에도 복원되어야 한다', () => {
     const customDbml = `

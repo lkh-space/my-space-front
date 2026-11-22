@@ -1,7 +1,10 @@
 import React from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { getBreadcrumbByPath } from '../../../shared/constants/navigation';
+import {
+  getBreadcrumbByPath,
+  normalizePathname,
+} from '../../../shared/constants/navigation';
 import { setAppLanguage } from '../../../shared/i18n';
 import { UserProfileBadge } from './UserProfileBadge';
 import { VersionBadge } from './VersionBadge';
@@ -11,29 +14,98 @@ export type HeaderProps = Record<string, never>;
 
 export const Header: React.FC<HeaderProps> = () => {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
 
   const currentLang = i18n.resolvedLanguage === 'en' ? 'EN' : 'KR';
-  const { category, page } = getBreadcrumbByPath(location.pathname, t);
+  const normalizedPath = normalizePathname(location.pathname);
+  const showToolsSearch = normalizedPath === '/tools';
+  const isNotificationsActive = normalizedPath === '/notifications';
+  const searchQuery = searchParams.get('q') ?? '';
+  const { category, page } = getBreadcrumbByPath(
+    location.pathname,
+    t,
+    location.search,
+  );
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value;
+    const nextParams = new URLSearchParams(searchParams);
+    if (value) {
+      nextParams.set('q', value);
+    } else {
+      nextParams.delete('q');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleClearSearch = () => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('q');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   return (
     <header className="top-navbar" aria-label={t('header.ariaLabel')}>
-      {/* 1-A. Desktop & Tablet Breadcrumbs */}
-      <div className="top-breadcrumbs">
-        <span className="breadcrumb-root">my-space</span>
-        <span className="breadcrumb-separator">/</span>
-        <span className="breadcrumb-category">{category}</span>
-        <span className="breadcrumb-separator">/</span>
-        <span className="breadcrumb-current">{page}</span>
-      </div>
+      <div className="top-left-cluster">
+        {/* 1-A. Desktop & Tablet Breadcrumbs */}
+        <nav className="top-breadcrumbs" aria-label={t('header.breadcrumbAria')}>
+          <span className="breadcrumb-category">{category}</span>
+          <span className="breadcrumb-separator" aria-hidden="true">
+            /
+          </span>
+          <span className="breadcrumb-current" aria-current="page">
+            {page}
+          </span>
+        </nav>
 
-      {/* 1-B. Mobile Brand Header (Shown on < 768px) */}
-      <div className="top-mobile-brand">
-        <span className="brand-avatar" aria-hidden="true">
-          μ
-        </span>
-        <span className="mobile-brand-title">my-space</span>
-        <span className="mobile-brand-version">v0.1</span>
+        {/* 1-B. Mobile Brand Header (Shown on < 768px) */}
+        <Link
+          to="/"
+          className="top-mobile-brand"
+          aria-label="my-space 홈으로 이동"
+        >
+          <span
+            className="brand-avatar mobile-brand-avatar"
+            aria-hidden="true"
+          >
+            <span className="material-symbols-outlined">layers</span>
+          </span>
+          <span className="mobile-brand-title">my-space</span>
+          <span className="brand-version-chip">v2</span>
+        </Link>
+
+        {/* 1-C. Conditional Inline Search (SCR-050 Tools Catalog) */}
+        {showToolsSearch && (
+          <div className="top-search-box" role="search">
+            <span
+              className="material-symbols-outlined top-search-icon"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              className="top-search-input"
+              value={searchQuery}
+              onChange={handleSearchChange}
+              placeholder={t('header.searchPlaceholder')}
+              aria-label={t('header.searchAria')}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="top-search-clear"
+                onClick={handleClearSearch}
+                aria-label={t('header.clearSearchAria')}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Right Action Cluster */}
@@ -62,32 +134,25 @@ export const Header: React.FC<HeaderProps> = () => {
           </button>
         </div>
 
-        {/* 시스템 버전 및 서버 연결 상태 칩 (다중 서버 헬스체크 지원) */}
-        <VersionBadge />
-
-        {/* 현재 로그인 사용자 프로필 및 배지 (Authelia SSO 연동) */}
-        <UserProfileBadge />
-
-        {/* Notifications Button */}
-        <button
-          type="button"
-          className="header-icon-btn"
+        {/* Notifications Link (/notifications, SCR-002) */}
+        <Link
+          to="/notifications"
+          className={`header-icon-btn ${isNotificationsActive ? 'active' : ''}`}
           title={t('header.notificationsTitle')}
           aria-label={t('header.notificationsAria')}
+          aria-current={isNotificationsActive ? 'page' : undefined}
         >
-          <span className="material-symbols-outlined">notifications</span>
-          <span className="header-notification-dot" />
-        </button>
+          <span className="material-symbols-outlined" aria-hidden="true">
+            notifications
+          </span>
+          <span className="header-notification-dot" aria-hidden="true" />
+        </Link>
 
-        {/* Dark Mode Icon */}
-        <button
-          type="button"
-          className="header-icon-btn desktop-only-action"
-          title={t('header.themeTitle')}
-          aria-label={t('header.themeAria')}
-        >
-          <span className="material-symbols-outlined">dark_mode</span>
-        </button>
+        {/* System Version & Service Health Chip */}
+        <VersionBadge />
+
+        {/* Authenticated User Profile Badge (Authelia ForwardAuth) */}
+        <UserProfileBadge />
       </div>
     </header>
   );
