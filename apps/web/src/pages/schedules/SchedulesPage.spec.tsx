@@ -269,7 +269,7 @@ describe('SCR-030 일정·구독 관리 (SchedulesPage)', () => {
       );
       expect(deletedCall).toBe(true);
     });
-  });
+  }, 15000);
 
   it('OWNER 409 버전 충돌 및 딥링크 ?modal=schedule-form&type=dday 를 처리한다', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

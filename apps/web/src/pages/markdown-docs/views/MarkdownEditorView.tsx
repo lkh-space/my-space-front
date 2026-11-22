@@ -1,19 +1,30 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
+import { useOptionalCurrentUser } from '../../../entities/auth';
 import {
   createDocument,
+  downloadMarkdown,
   exportDocumentPdf,
   fetchDocument,
   fetchFolders,
   FolderTreeNode,
   updateDocument,
 } from '../../../entities/markdown';
+import { useGuestSandbox } from '../../../entities/sandbox';
 import { MarkdownCodeEditor } from '../../../features/markdown/editor/MarkdownCodeEditor';
 import { MarkdownPreview } from '../../../features/markdown/renderer/MarkdownPreview';
 import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
+import { SegmentedControl, StatusBadge, useOptionalToast } from '../../../shared/ui';
+import {
+  buildSandboxFolderTree,
+  resolveNotesBasePath,
+} from '../utils/notesSandboxAdapter';
+
+type EditorViewMode = 'editor' | 'split' | 'preview';
+const GUEST_TOAST_MESSAGE = '체험 데이터가 임시 반영되었습니다. (서버 미저장)';
 
 const DEFAULT_SAMPLE_MD = `---
 tags: [architecture, notes]
@@ -177,10 +188,16 @@ export function updateFrontmatterTagsInContent(content: string, newTags: string[
 
 export const MarkdownEditorView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const folderIdFromQuery = searchParams.get('folderId');
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const basePath = resolveNotesBasePath(location.pathname);
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sandbox = useGuestSandbox();
+  const toast = useOptionalToast();
   const isEditMode = Boolean(id);
 
   // Document Fields
@@ -264,6 +281,7 @@ export const MarkdownEditorView: React.FC = () => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'saving' | 'error'>('idle');
+  const [viewMode, setViewMode] = useState<EditorViewMode>('split');
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
@@ -274,6 +292,14 @@ export const MarkdownEditorView: React.FC = () => {
 
   const handleExportPdf = async () => {
     if (!id) return;
+    if (isGuest) {
+      downloadMarkdown({ title: title || 'document', content });
+      toast?.showToast({
+        variant: 'info',
+        message: '체험 모드에서는 서버 PDF 생성 대신 .md 원본 파일을 내려받습니다.',
+      });
+      return;
+    }
     try {
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewContainerRef.current, content);
@@ -299,6 +325,25 @@ export const MarkdownEditorView: React.FC = () => {
   useEffect(() => {
     if (!id) return;
 
+    if (isGuest) {
+      const found = sandbox.notes.find((n) => n.id === id);
+      if (found) {
+        setTitle(found.title || 'Untitled');
+        setIsTitleManuallyEdited(true);
+        setContent(found.content);
+        setDebouncedPreviewContent(found.content);
+        setFolderId(found.folderId);
+        setTags(found.tags || []);
+        lastExtractedTagsRef.current = JSON.stringify(
+          extractTagsFromContent(found.content),
+        );
+        setCurrentVersion(1);
+      } else {
+        navigate(basePath);
+      }
+      return;
+    }
+
     fetchDocument(id)
       .then((doc) => {
         setTitle(doc.title || 'Untitled');
@@ -313,18 +358,22 @@ export const MarkdownEditorView: React.FC = () => {
       })
       .catch((err) => {
         alert(err.message || '문서를 불러오지 못했습니다.');
-        navigate('/docs');
+        navigate(basePath);
       });
-  }, [id, navigate]);
+  }, [id, isGuest, sandbox.notes, navigate, basePath]);
 
   // 폴더 목록 로드
   useEffect(() => {
+    if (isGuest) {
+      setFolders(buildSandboxFolderTree(sandbox.folders));
+      return;
+    }
     fetchFolders()
       .then((data) => setFolders(data))
       .catch((err) => {
         console.warn('폴더 목록 로드 실패:', err);
       });
-  }, []);
+  }, [isGuest, sandbox.folders]);
 
   // 태그 추가 (상단 칩 및 본문 Frontmatter 동시 갱신)
   const handleAddTag = () => {
@@ -374,7 +423,28 @@ export const MarkdownEditorView: React.FC = () => {
     setContent(effectiveContent);
 
     try {
-      if (isEditMode && id) {
+      if (isGuest) {
+        if (isEditMode && id) {
+          sandbox.updateNote(id, {
+            title: effectiveTitle,
+            content: effectiveContent,
+            folderId,
+            tags: combinedTags,
+          });
+          setSaveStatus('saved');
+          toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+        } else {
+          const created = sandbox.createNote({
+            title: effectiveTitle,
+            content: effectiveContent,
+            folderId,
+            tags: combinedTags,
+          });
+          toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+          navigate(`${basePath}/${created.id}`);
+          return;
+        }
+      } else if (isEditMode && id) {
         const updated = await updateDocument(id, {
           title: effectiveTitle,
           content: effectiveContent,
@@ -390,7 +460,7 @@ export const MarkdownEditorView: React.FC = () => {
           folderId,
           tags: combinedTags,
         });
-        navigate(`/docs/${created.id}`);
+        navigate(`${basePath}/${created.id}`);
         return;
       }
       setSaveStatus('saved');
@@ -406,6 +476,32 @@ export const MarkdownEditorView: React.FC = () => {
       setIsSaving(false);
     }
   };
+
+  // 단축키 지원: Ctrl/Cmd+S 저장, Alt+1(편집)/Alt+2(분할)/Alt+3(미리보기)
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void handleSaveRef.current();
+        return;
+      }
+      if (event.altKey && event.key === '1') {
+        event.preventDefault();
+        setViewMode('editor');
+      } else if (event.altKey && event.key === '2') {
+        event.preventDefault();
+        setViewMode('split');
+      } else if (event.altKey && event.key === '3') {
+        event.preventDefault();
+        setViewMode('preview');
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
 
   // 마우스 드래그 리사이즈 핸들러
   const handleMouseDown = () => {
@@ -443,7 +539,7 @@ export const MarkdownEditorView: React.FC = () => {
         <div className="flex items-center gap-3 min-w-0 flex-1 max-w-xl">
           <button
             type="button"
-            onClick={() => navigate('/docs')}
+            onClick={() => navigate(basePath)}
             className="p-1 rounded text-outline hover:text-on-surface hover:bg-surface-container transition-colors shrink-0"
             title="문서 목록으로 이동"
           >
@@ -543,7 +639,52 @@ export const MarkdownEditorView: React.FC = () => {
             )}
           </div>
 
-          {id && (
+          <SegmentedControl<EditorViewMode>
+            ariaLabel="에디터 뷰 모드"
+            size="sm"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: 'editor', label: '편집' },
+              { value: 'split', label: '분할' },
+              { value: 'preview', label: '미리보기' },
+            ]}
+          />
+
+          <StatusBadge
+            variant={
+              isGuest
+                ? 'info'
+                : saveStatus === 'error'
+                  ? 'danger'
+                  : saveStatus === 'saving'
+                    ? 'warning'
+                    : saveStatus === 'saved' || isEditMode
+                      ? 'success'
+                      : 'neutral'
+            }
+            icon={
+              isGuest
+                ? 'visibility'
+                : saveStatus === 'error'
+                  ? 'error'
+                  : saveStatus === 'saving'
+                    ? 'sync'
+                    : 'cloud_done'
+            }
+          >
+            {isGuest
+              ? '체험 임시 저장 (서버 미저장)'
+              : saveStatus === 'saving'
+                ? '저장 중...'
+                : saveStatus === 'error'
+                  ? '저장 실패 · 편집 내용 유지'
+                  : saveStatus === 'saved' || isEditMode
+                    ? '서버 저장됨'
+                    : '새 초안'}
+          </StatusBadge>
+
+          {id && !isGuest && (
             <>
               <div className="h-4 w-px bg-outline-variant mx-1" />
 
@@ -592,66 +733,53 @@ export const MarkdownEditorView: React.FC = () => {
       {/* ========================================================================= */}
       <div className="editor-split-container flex-1 flex min-h-0 relative overflow-hidden">
         {/* LEFT PANE: Markdown Code Editor (VS Code / JetBrains look & feel) */}
-        <section
-          style={{ width: `${leftWidthPercent}%` }}
-          className="editor-pane-left flex flex-col border-r border-outline-variant bg-surface-container-lowest"
-        >
-          {/* Editor Subtoolbar */}
-          <div className="h-8 px-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between text-label-sm font-label-sm text-outline">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-on-surface font-medium">
-                <span className="material-symbols-outlined text-xs text-primary">code</span>
-                <span>editor.md</span>
-              </span>
-              <span className="text-outline-variant">|</span>
-              <span className="text-secondary flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
-                WASM Engine Ready
-              </span>
+        {viewMode !== 'preview' && (
+          <section
+            style={{ width: viewMode === 'editor' ? '100%' : `${leftWidthPercent}%` }}
+            className="editor-pane-left flex flex-col border-r border-outline-variant bg-surface-container-lowest"
+          >
+            {/* Editor Subtoolbar */}
+            <div className="h-8 px-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between text-label-sm font-label-sm text-outline">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1.5 text-on-surface font-medium">
+                  <span className="material-symbols-outlined text-xs text-primary">code</span>
+                  <span>editor.md</span>
+                </span>
+                <span className="text-outline-variant">|</span>
+                <span className="text-secondary flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+                  WASM Engine Ready
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-outline font-mono">
+                  Ctrl/Cmd+S · Alt+1/2/3
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="hover:text-on-surface p-0.5 rounded transition-colors"
-                title="Format Code"
-              >
-                <span className="material-symbols-outlined text-xs">data_object</span>
-              </button>
-              <button
-                type="button"
-                className="hover:text-on-surface p-0.5 rounded transition-colors"
-                title="Wrap Text"
-              >
-                <span className="material-symbols-outlined text-xs">wrap_text</span>
-              </button>
-              <button
-                type="button"
-                className="hover:text-on-surface p-0.5 rounded transition-colors"
-                title="Toggle Minimap"
-              >
-                <span className="material-symbols-outlined text-xs">view_sidebar</span>
-              </button>
-            </div>
-          </div>
 
-          {/* CodeMirror Canvas */}
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <MarkdownCodeEditor value={content} onChange={(val) => setContent(val)} />
-          </div>
-        </section>
+            {/* CodeMirror Canvas */}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <MarkdownCodeEditor value={content} onChange={(val) => setContent(val)} />
+            </div>
+          </section>
+        )}
 
         {/* Resizer Splitter Bar */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="좌우 크기 조절"
-          onMouseDown={handleMouseDown}
-          className="editor-splitter-divider"
-          title="좌우 크기 조절"
-        />
+        {viewMode === 'split' && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="좌우 크기 조절"
+            onMouseDown={handleMouseDown}
+            className="editor-splitter-divider"
+            title="좌우 크기 조절"
+          />
+        )}
 
         {/* RIGHT PANE: Live Render Canvas (GFM + KaTeX + Mermaid) */}
-        <section className="editor-pane-right flex-1 flex flex-col bg-surface overflow-y-auto">
+        {viewMode !== 'editor' && (
+          <section className="editor-pane-right flex-1 flex flex-col bg-surface overflow-y-auto">
           {/* Preview Subtoolbar */}
           <div className="editor-preview-subtoolbar h-8 px-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between text-label-sm font-label-sm text-outline shrink-0">
             <div className="flex items-center gap-2">
@@ -713,11 +841,12 @@ export const MarkdownEditorView: React.FC = () => {
             {/* Rendered Markdown Output */}
             <MarkdownPreview content={debouncedPreviewContent} />
           </div>
-        </section>
+          </section>
+        )}
       </div>
 
       {/* Revision History Modal */}
-      {id && (
+      {id && !isGuest && (
         <RevisionHistoryModal
           documentId={id}
           isOpen={isHistoryModalOpen}

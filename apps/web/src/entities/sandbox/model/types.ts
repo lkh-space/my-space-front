@@ -153,6 +153,12 @@ export interface GuestSandboxStore {
   setGuestMode: (isGuest: boolean) => void;
   resetToInitialSeed: () => void;
   applyServerSample: (space: SampleSpace, payload: unknown) => void;
+  createFolder: (name: string, parentId?: string | null) => SandboxFolderEntity;
+  updateFolder: (
+    id: string,
+    data: { name: string; parentId?: string | null },
+  ) => SandboxFolderEntity | null;
+  deleteFolder: (id: string) => void;
   createNote: (data: SandboxNoteCreateInput) => SandboxNoteEntity;
   updateNote: (
     id: string,
@@ -195,4 +201,5 @@ export interface GuestSandboxStore {
     userMessage: SandboxAiMessageEntity;
     assistantMessage: SandboxAiMessageEntity;
   };
+  resetAiMessages: () => void;
 }

@@ -6,13 +6,19 @@ import {
   createNeuralSession,
 } from '../api/aiClient';
 
-export function useNeuralSessions(onSessionReset?: () => void) {
+export function useNeuralSessions(
+  onSessionReset?: () => void,
+  enabled = true,
+) {
   const [sessions, setSessions] = useState<NeuralStreamSession[]>(INITIAL_NEURAL_SESSIONS);
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const currentSessionIdRef = useRef<string>('');
 
   // 세션 목록 초기 로드 (세션이 비어있는 경우 백엔드에 초기 세션 자동 생성)
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let isMounted = true;
     void fetchNeuralSessions()
       .then(async (fetched) => {
@@ -44,7 +50,7 @@ export function useNeuralSessions(onSessionReset?: () => void) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [enabled]);
 
   const ensureSessionId = useCallback((): string => {
     const targetSessionId =

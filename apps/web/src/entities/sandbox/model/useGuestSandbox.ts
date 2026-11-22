@@ -1,10 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { guestSandboxStore } from './guestSandboxStore';
 import type { GuestSandboxSnapshot, GuestSandboxStore } from './types';
 
 export interface UseGuestSandboxReturn extends GuestSandboxSnapshot {
   store: GuestSandboxStore;
   resetToInitialSeed: GuestSandboxStore['resetToInitialSeed'];
+  createFolder: GuestSandboxStore['createFolder'];
+  updateFolder: GuestSandboxStore['updateFolder'];
+  deleteFolder: GuestSandboxStore['deleteFolder'];
   createNote: GuestSandboxStore['createNote'];
   updateNote: GuestSandboxStore['updateNote'];
   deleteNote: GuestSandboxStore['deleteNote'];
@@ -28,6 +31,7 @@ export interface UseGuestSandboxReturn extends GuestSandboxSnapshot {
   setNotificationRead: GuestSandboxStore['setNotificationRead'];
   markAllNotificationsAsRead: GuestSandboxStore['markAllNotificationsAsRead'];
   appendAiSampleTurn: GuestSandboxStore['appendAiSampleTurn'];
+  resetAiMessages: GuestSandboxStore['resetAiMessages'];
 }
 
 /**
@@ -42,32 +46,39 @@ export function useGuestSandbox(
     store.getSnapshot,
   );
 
-  return {
-    ...snapshot,
-    store,
-    resetToInitialSeed: store.resetToInitialSeed,
-    createNote: store.createNote,
-    updateNote: store.updateNote,
-    deleteNote: store.deleteNote,
-    searchNotes: store.searchNotes,
-    markFeedAsRead: store.markFeedAsRead,
-    setFeedRead: store.setFeedRead,
-    markAllFeedsAsRead: store.markAllFeedsAsRead,
-    markFilteredFeedsAsRead: store.markFilteredFeedsAsRead,
-    toggleFeedStar: store.toggleFeedStar,
-    addFeedSource: store.addFeedSource,
-    toggleFeedSourceActive: store.toggleFeedSourceActive,
-    deleteFeedSource: store.deleteFeedSource,
-    createFilterRule: store.createFilterRule,
-    updateFilterRule: store.updateFilterRule,
-    deleteFilterRule: store.deleteFilterRule,
-    createSchedule: store.createSchedule,
-    updateSchedule: store.updateSchedule,
-    renewSchedule: store.renewSchedule,
-    deleteSchedule: store.deleteSchedule,
-    markNotificationAsRead: store.markNotificationAsRead,
-    setNotificationRead: store.setNotificationRead,
-    markAllNotificationsAsRead: store.markAllNotificationsAsRead,
-    appendAiSampleTurn: store.appendAiSampleTurn,
-  };
+  return useMemo(
+    () => ({
+      ...snapshot,
+      store,
+      resetToInitialSeed: store.resetToInitialSeed,
+      createFolder: store.createFolder,
+      updateFolder: store.updateFolder,
+      deleteFolder: store.deleteFolder,
+      createNote: store.createNote,
+      updateNote: store.updateNote,
+      deleteNote: store.deleteNote,
+      searchNotes: store.searchNotes,
+      markFeedAsRead: store.markFeedAsRead,
+      setFeedRead: store.setFeedRead,
+      markAllFeedsAsRead: store.markAllFeedsAsRead,
+      markFilteredFeedsAsRead: store.markFilteredFeedsAsRead,
+      toggleFeedStar: store.toggleFeedStar,
+      addFeedSource: store.addFeedSource,
+      toggleFeedSourceActive: store.toggleFeedSourceActive,
+      deleteFeedSource: store.deleteFeedSource,
+      createFilterRule: store.createFilterRule,
+      updateFilterRule: store.updateFilterRule,
+      deleteFilterRule: store.deleteFilterRule,
+      createSchedule: store.createSchedule,
+      updateSchedule: store.updateSchedule,
+      renewSchedule: store.renewSchedule,
+      deleteSchedule: store.deleteSchedule,
+      markNotificationAsRead: store.markNotificationAsRead,
+      setNotificationRead: store.setNotificationRead,
+      markAllNotificationsAsRead: store.markAllNotificationsAsRead,
+      appendAiSampleTurn: store.appendAiSampleTurn,
+      resetAiMessages: store.resetAiMessages,
+    }),
+    [snapshot, store],
+  );
 }

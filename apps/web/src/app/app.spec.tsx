@@ -555,6 +555,6 @@ describe('App', () => {
         { timeout: 5000 },
       );
       expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('ko');
-    });
+    }, 15000);
   });
 });

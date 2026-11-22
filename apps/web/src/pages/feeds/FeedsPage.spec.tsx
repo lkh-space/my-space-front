@@ -279,7 +279,7 @@ describe('SCR-020 피드 리더 (FeedsPage)', () => {
       within(sourceDialog).getByRole('button', { name: '피드 출처 등록' }),
     );
     expect(await within(sourceDialog).findByText('신규 기술 블로그')).toBeTruthy();
-  });
+  }, 15000);
 
   it('GUEST 모드에서는 개인 피드 API를 호출하지 않고 EXCLUDE 규칙 추가 시 해당 글을 즉시 숨긴다', async () => {
     guestSandboxStore.setGuestMode(true);

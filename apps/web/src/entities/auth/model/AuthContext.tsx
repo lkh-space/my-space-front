@@ -348,3 +348,10 @@ export function useAuth(): AuthContextValue {
   }
   return context;
 }
+
+/**
+ * AuthProvider 외부(단독 위젯/페이지 단위 테스트 등)에서도 안전하게 호출 가능한 선택적 인증 훅
+ */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext) ?? null;
+}

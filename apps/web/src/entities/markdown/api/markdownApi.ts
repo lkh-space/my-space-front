@@ -169,6 +169,7 @@ export async function exportDocumentPdf(
   if (renderedAssets && renderedAssets.length > 0) {
     const res = await fetch(url, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/pdf',
@@ -189,6 +190,7 @@ export async function exportDocumentPdf(
   } else {
     const res = await fetch(url, {
       method: 'GET',
+      credentials: 'same-origin',
       headers: {
         Accept: 'application/pdf',
       },

@@ -1,9 +1,14 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   AiEngineState,
   AudioSettings,
+  NeuralStreamSession,
   SpokenTranscriptMessage,
 } from '../model/types';
+import {
+  useGuestSandbox,
+  type SandboxAiMessageEntity,
+} from '../../sandbox';
 import {
   INITIAL_TRANSCRIPT_MESSAGES,
   streamJarvisVoice,
@@ -18,13 +23,49 @@ import { useNeuralSessions } from './useNeuralSessions';
 import { useMediaRecorderPtt } from './useMediaRecorderPtt';
 import { AiVoiceWebSocketClient } from '../api/aiWebSocket';
 
+export interface UseAiStreamOptions {
+  isGuest?: boolean;
+}
+
+const GUEST_VIRTUAL_SESSION: NeuralStreamSession = {
+  id: 'guest-sandbox-session',
+  title: '체험 AI 모의 세션',
+  status: 'LIVE',
+  createdAt: '2026-11-22T09:00:00.000Z',
+  updatedAt: '2026-11-22T09:00:00.000Z',
+};
+
+function mapSandboxAiMessages(
+  entities: SandboxAiMessageEntity[],
+): SpokenTranscriptMessage[] {
+  return entities.map((item) => {
+    const parsed = new Date(item.createdAt);
+    const timestamp = Number.isNaN(parsed.getTime())
+      ? '09:00'
+      : parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return {
+      id: item.id,
+      role: item.role,
+      content: item.content,
+      timestamp,
+      isTtsVerified: false,
+    };
+  });
+}
+
 function formatAudioTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-export function useAiStream() {
+export function useAiStream(options: UseAiStreamOptions = {}) {
+  const isGuest = Boolean(options.isGuest);
+  const {
+    aiMessages: sandboxAiMessages,
+    appendAiSampleTurn,
+    resetAiMessages,
+  } = useGuestSandbox();
   const [engineState, setEngineState] = useState<AiEngineState>('IDLE');
   const [messages, setMessages] = useState<SpokenTranscriptMessage[]>(INITIAL_TRANSCRIPT_MESSAGES);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
@@ -95,7 +136,7 @@ export function useAiStream() {
     currentSessionIdRef,
     ensureSessionId,
     createNewSession,
-  } = useNeuralSessions(handleSessionReset);
+  } = useNeuralSessions(handleSessionReset, !isGuest);
 
   const interruptSpeech = useCallback(() => {
     cancelRecording();
@@ -112,6 +153,10 @@ export function useAiStream() {
     setEngineState('IDLE');
     setIsPlayingAudio(false);
 
+    if (isGuest) {
+      return;
+    }
+
     // 백엔드 인터럽트 비동기 통지 (HTTP 폴백)
     const sessionIdToInterrupt = activeSessionId || currentSessionIdRef.current;
     if (sessionIdToInterrupt) {
@@ -119,12 +164,22 @@ export function useAiStream() {
         // 무시
       });
     }
-  }, [activeSessionId, cancelRecording, currentSessionIdRef, stopAllAudioAndSpeech]);
+  }, [activeSessionId, cancelRecording, currentSessionIdRef, isGuest, stopAllAudioAndSpeech]);
 
   interruptSpeechRef.current = interruptSpeech;
 
-  // 웹소켓 초기화 및 수명주기 관리
+  // 웹소켓 초기화 및 수명주기 관리 (GUEST 체험 모드에서는 서버 WebSocket 연결 차단)
   useEffect(() => {
+    if (isGuest) {
+      wsClientRef.current = null;
+      return () => {
+        cancelRecording();
+        abortControllerRef.current?.abort();
+        stopAllAudioAndSpeech();
+        releaseMediaStream();
+      };
+    }
+
     const wsClient = new AiVoiceWebSocketClient();
 
     wsClient.setCallbacks({
@@ -162,7 +217,7 @@ export function useAiStream() {
       stopAllAudioAndSpeech();
       releaseMediaStream();
     };
-  }, [cancelRecording, releaseMediaStream, stopAllAudioAndSpeech]);
+  }, [cancelRecording, isGuest, releaseMediaStream, stopAllAudioAndSpeech]);
 
   const toggleMicMute = useCallback(() => {
     const nextMuted = !audioSettings.isMicMuted;
@@ -504,6 +559,7 @@ export function useAiStream() {
 
   // 3. PTT 음성 녹음 및 실시간 STT 시작 (Spacebar 누름)
   const startListening = useCallback(() => {
+    if (isGuest) return;
     if (audioSettings.isMicMuted) return;
     if (engineState === 'SPEAKING') {
       interruptSpeech();
@@ -564,11 +620,12 @@ export function useAiStream() {
         );
       },
     });
-  }, [audioSettings.isMicMuted, engineState, interruptSpeech, startRecording]);
+  }, [audioSettings.isMicMuted, engineState, interruptSpeech, isGuest, startRecording]);
 
   // 4. PTT 음성 녹음 종료 및 STT 최종 확정 (Spacebar 뗌)
   const stopListeningAndSend = useCallback(
     (customText?: string) => {
+      if (isGuest) return;
       if (engineState !== 'LISTENING') return;
       setEngineState('THINKING');
 
@@ -620,7 +677,7 @@ export function useAiStream() {
         recognizedTextBufferRef.current = '';
       });
     },
-    [engineState, stopRecording, triggerResponseStream]
+    [engineState, isGuest, stopRecording, triggerResponseStream]
   );
 
   // 5. 우측 후속 질문 전송 (Follow-up Text)
@@ -628,26 +685,52 @@ export function useAiStream() {
     (query: string) => {
       const trimmed = query.trim();
       if (!trimmed) return;
+      if (isGuest) {
+        appendAiSampleTurn(trimmed);
+        return;
+      }
       void triggerResponseStream({ textQuery: trimmed });
     },
-    [triggerResponseStream]
+    [appendAiSampleTurn, isGuest, triggerResponseStream]
   );
 
   // 6. 대화 초기화
   const clearMessages = useCallback(() => {
     interruptSpeech();
+    if (isGuest) {
+      resetAiMessages();
+      return;
+    }
     setMessages([]);
-  }, [interruptSpeech]);
+  }, [interruptSpeech, isGuest, resetAiMessages]);
+
+  const handleCreateSession = useCallback(async () => {
+    if (isGuest) {
+      resetAiMessages();
+      return;
+    }
+    await createNewSession();
+  }, [createNewSession, isGuest, resetAiMessages]);
+
+  const guestMappedMessages = useMemo(
+    () => (isGuest ? mapSandboxAiMessages(sandboxAiMessages) : []),
+    [isGuest, sandboxAiMessages],
+  );
+
+  const guestSessions = useMemo(
+    () => (isGuest ? [GUEST_VIRTUAL_SESSION] : sessions),
+    [isGuest, sessions],
+  );
 
   return {
     engineState,
     isProcessing: engineState === 'THINKING',
     processingElapsedMs,
     lastLatencyMs,
-    sessions,
-    activeSessionId,
+    sessions: guestSessions,
+    activeSessionId: isGuest ? GUEST_VIRTUAL_SESSION.id : activeSessionId,
     setActiveSessionId,
-    messages,
+    messages: isGuest ? guestMappedMessages : messages,
     audioSettings,
     isPlayingAudio,
     toggleMicMute,
@@ -659,6 +742,6 @@ export function useAiStream() {
     stopListeningAndSend,
     sendFollowUpText,
     clearMessages,
-    createNewSession,
+    createNewSession: handleCreateSession,
   };
 }

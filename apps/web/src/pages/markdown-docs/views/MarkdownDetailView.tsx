@@ -1,18 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
+import { useOptionalCurrentUser } from '../../../entities/auth';
 import {
   DocumentDetail,
   FolderDto,
   deleteDocument,
+  downloadMarkdown,
   exportDocumentPdf,
   markdownApi,
 } from '../../../entities/markdown';
+import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { MarkdownPreview, TocItem } from '../../../features/markdown/renderer/MarkdownPreview';
 import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
+import { InlineCallout, useOptionalToast } from '../../../shared/ui';
 import { StickyToc } from '../components/StickyToc';
+import {
+  buildSandboxFolderTree,
+  resolveNotesBasePath,
+  toDocumentDetail,
+} from '../utils/notesSandboxAdapter';
+
+const GUEST_TOAST_MESSAGE = '체험 데이터가 임시 반영되었습니다. (서버 미저장)';
 
 interface MarkdownDetailViewProps {
   documentId?: string;
@@ -26,27 +37,34 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   onNavigateEdit: propOnNavigateEdit,
 }) => {
   const { id: paramId } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const basePath = resolveNotesBasePath(location.pathname);
+
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sandbox = useGuestSandbox();
+  const toast = useOptionalToast();
 
   const documentId = propDocumentId || paramId || '';
   const onNavigateBack = useCallback(() => {
     if (propOnNavigateBack) {
       propOnNavigateBack();
     } else {
-      navigate('/docs');
+      navigate(basePath);
     }
-  }, [propOnNavigateBack, navigate]);
+  }, [propOnNavigateBack, navigate, basePath]);
 
   const onNavigateEdit = useCallback(
     (id: string) => {
       if (propOnNavigateEdit) {
         propOnNavigateEdit(id);
       } else {
-        navigate(`/docs/${id}/edit`);
+        navigate(`${basePath}/${id}/edit`);
       }
     },
-    [propOnNavigateEdit, navigate]
+    [propOnNavigateEdit, navigate, basePath]
   );
 
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
@@ -79,7 +97,23 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   }, []);
 
   // 문서 및 폴더 데이터 로드
+  const guestSampleHydratedRef = useRef(false);
+
   const loadDocumentData = useCallback(async () => {
+    if (isGuest) {
+      if (!sandbox.isHydratedFromServer && !guestSampleHydratedRef.current) {
+        guestSampleHydratedRef.current = true;
+        try {
+          const payload = await fetchSpaceSample('notes');
+          sandbox.store.applyServerSample('notes', payload);
+        } catch {
+          // 번들 시드 유지
+        }
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
@@ -94,11 +128,27 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [documentId]);
+  }, [documentId, isGuest, sandbox.isHydratedFromServer, sandbox.store]);
 
   useEffect(() => {
     void loadDocumentData();
   }, [loadDocumentData]);
+
+  // GUEST 모드 시 샌드박스 스토어에서 실시간 파생
+  useEffect(() => {
+    if (!isGuest) {
+      return;
+    }
+    const found = sandbox.notes.find((n) => n.id === documentId);
+    if (found) {
+      setDoc(toDocumentDetail(found));
+      setFolders(buildSandboxFolderTree(sandbox.folders));
+      setError(null);
+    } else {
+      setDoc(null);
+      setError('체험 샌드박스에서 해당 노트를 찾을 수 없습니다.');
+    }
+  }, [isGuest, documentId, sandbox.notes, sandbox.folders]);
 
   // 폴더 이름 찾기
   const currentFolderName = useMemo(() => {
@@ -170,6 +220,14 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   // PDF 파일 직접 다운로드 (window.print 배제, 렌더링된 다이어그램 및 수식 그래픽 포함)
   const handleExportPdf = async () => {
     if (!doc) return;
+    if (isGuest) {
+      downloadMarkdown({ title: doc.title, content: doc.content });
+      toast?.showToast({
+        variant: 'info',
+        message: '체험 모드에서는 서버 PDF 생성 대신 .md 원본 파일을 내려받습니다.',
+      });
+      return;
+    }
     try {
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewRef.current, doc.content);
@@ -187,6 +245,12 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   // 문서 삭제
   const handleDeleteDoc = async () => {
     if (!doc) return;
+    if (isGuest) {
+      sandbox.deleteNote(doc.id);
+      toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+      onNavigateBack();
+      return;
+    }
     if (!window.confirm('정말 이 문서를 삭제하시겠습니까?')) return;
     try {
       await deleteDocument(doc.id);
@@ -266,7 +330,9 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
 
           <span className="px-2 py-0.5 rounded bg-surface-container-high text-label-sm font-label-sm text-secondary flex items-center gap-1 border border-outline-variant">
             <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
-            v{doc.currentVersion} (Draft Auto-saved)
+            {isGuest
+              ? '체험 임시 저장 (서버 미저장)'
+              : `v${doc.currentVersion} (서버 저장됨)`}
           </span>
         </div>
 
@@ -286,6 +352,13 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       {/* DOCUMENT MAIN CONTENT WITH STICKY TOC (Stitch Exact Match)                */}
       {/* ========================================================================= */}
       <main className="flex-1 overflow-y-auto relative">
+        {isGuest && (
+          <div className="max-w-7xl mx-auto px-6 pt-4">
+            <InlineCallout variant="info" title="방문자 체험 모드 — 인메모리 노트">
+              현재 문서는 브라우저 메모리 샌드박스에서 열람 중이며 수정·삭제 내용은 서버 DB에 저장되지 않습니다.
+            </InlineCallout>
+          </div>
+        )}
         <div className="max-w-7xl mx-auto px-6 py-8 flex gap-8">
           {/* Primary Article Container */}
           <article ref={previewRef} className="flex-1 max-w-4xl mx-auto space-y-8">
@@ -393,14 +466,16 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
                     <span>{isExportingPdf ? 'PDF 생성 중...' : 'PDF 내보내기'}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsRevisionModalOpen(true)}
-                    className="h-8 px-2.5 rounded bg-transparent border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors flex items-center gap-1.5"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">history</span>
-                    <span>v{doc.currentVersion} 이력</span>
-                  </button>
+                  {!isGuest && (
+                    <button
+                      type="button"
+                      onClick={() => setIsRevisionModalOpen(true)}
+                      className="h-8 px-2.5 rounded bg-transparent border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">history</span>
+                      <span>v{doc.currentVersion} 이력</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -450,14 +525,16 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       </main>
 
       {/* Revision History Modal */}
-      <RevisionHistoryModal
-        documentId={doc.id}
-        isOpen={isRevisionModalOpen}
-        onClose={() => setIsRevisionModalOpen(false)}
-        onRestoreSuccess={() => {
-          void loadDocumentData();
-        }}
-      />
+      {!isGuest && (
+        <RevisionHistoryModal
+          documentId={doc.id}
+          isOpen={isRevisionModalOpen}
+          onClose={() => setIsRevisionModalOpen(false)}
+          onRestoreSuccess={() => {
+            void loadDocumentData();
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -310,4 +310,40 @@ describe('GuestSandboxStore (FE-005, ADR-0007)', () => {
     expect(store.getSnapshot().feeds).toHaveLength(0);
     expect(store.getSnapshot().feedItems).toHaveLength(0);
   });
+
+  it('폴더 생성·수정(순환 부모 차단)·삭제(소속 노트 루트 승격) 및 AI 대화 초기화를 처리한다', () => {
+    const store = createGuestSandboxStore(true);
+
+    const parent = store.createFolder('상위 폴더');
+    const child = store.createFolder('하위 폴더', parent.id);
+    const note = store.createNote({
+      title: '하위 폴더 노트',
+      content: '내용',
+      folderId: child.id,
+    });
+
+    // 순환 참조(자기 하위 폴더를 부모로 지정) 시도 시 기존 부모(null) 유지
+    const circularAttempt = store.updateFolder(parent.id, {
+      name: '상위 폴더 리네임',
+      parentId: child.id,
+    });
+    expect(circularAttempt?.name).toBe('상위 폴더 리네임');
+    expect(circularAttempt?.parentId).toBeNull();
+
+    // 상위 폴더 삭제 시 하위 폴더도 함께 제거되고 노트는 루트(folderId: null)로 승격
+    store.deleteFolder(parent.id);
+    expect(
+      store.getSnapshot().folders.some((f) => f.id === parent.id || f.id === child.id),
+    ).toBe(false);
+    expect(
+      store.getSnapshot().notes.find((n) => n.id === note.id)?.folderId,
+    ).toBeNull();
+
+    // AI 대화 추가 후 초기화
+    store.appendAiSampleTurn('노트 요약해줘');
+    expect(store.getSnapshot().aiMessages.length).toBe(3);
+    store.resetAiMessages();
+    expect(store.getSnapshot().aiMessages).toHaveLength(1);
+    expect(store.getSnapshot().aiMessages[0].role).toBe('assistant');
+  });
 });

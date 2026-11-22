@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
+import { useOptionalCurrentUser } from '../../../entities/auth';
 import {
   DocumentDetail,
   DocumentSummary,
@@ -9,6 +10,7 @@ import {
   TagItem,
   deleteDocument,
   deleteFolder,
+  downloadMarkdown,
   exportDocumentPdf,
   fetchDocument,
   fetchDocuments,
@@ -17,10 +19,21 @@ import {
   importDocument,
   searchDocuments,
 } from '../../../entities/markdown';
+import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { FolderFormModal } from '../../../features/markdown/folder/FolderFormModal';
+import { Button, InlineCallout, useOptionalToast } from '../../../shared/ui';
 import { DocumentInspector } from '../components/DocumentInspector';
 import { LibrarySidebar } from '../components/LibrarySidebar';
 import { DocumentCardItem } from '../components/DocumentCardItem';
+import {
+  buildSandboxFolderTree,
+  buildSandboxTagItems,
+  resolveNotesBasePath,
+  toDocumentDetail,
+  toDocumentSummary,
+} from '../utils/notesSandboxAdapter';
+
+const GUEST_TOAST_MESSAGE = '체험 데이터가 임시 반영되었습니다. (서버 미저장)';
 
 type SortField = 'updatedAt' | 'createdAt' | 'title';
 const VALID_SORT_FIELDS: readonly SortField[] = ['updatedAt', 'createdAt', 'title'];
@@ -30,8 +43,23 @@ function isSortField(value: string): value is SortField {
 }
 
 export const DocumentLibraryView: React.FC = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const basePath = resolveNotesBasePath(location.pathname);
+
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sandbox = useGuestSandbox();
+  const {
+    folders: sandboxFolders,
+    notes: sandboxNotes,
+    searchNotes: sandboxSearchNotes,
+    deleteNote: sandboxDeleteNote,
+    deleteFolder: sandboxDeleteFolder,
+  } = sandbox;
+  const toast = useOptionalToast();
+  const guestSampleAttemptedRef = useRef(false);
 
   // 1. Data States
   const [folders, setFolders] = useState<FolderTreeNode[]>([]);
@@ -69,8 +97,29 @@ export const DocumentLibraryView: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  // GUEST 초기 서버 샘플 1회 하이드레이션
+  useEffect(() => {
+    if (!isGuest || guestSampleAttemptedRef.current) {
+      return;
+    }
+    if (sandbox.isHydratedFromServer) {
+      return;
+    }
+    guestSampleAttemptedRef.current = true;
+    void fetchSpaceSample('notes')
+      .then((payload) => {
+        sandbox.store.applyServerSample('notes', payload);
+      })
+      .catch(() => {
+        // 번들 시드 유지
+      });
+  }, [isGuest, sandbox.isHydratedFromServer, sandbox.store]);
+
   // 폴더 & 태그 불러오기
   const reloadFoldersAndTags = useCallback(async () => {
+    if (isGuest) {
+      return;
+    }
     try {
       const [foldersRes, tagsRes, untaggedDocsRes] = await Promise.all([
         fetchFolders().catch(() => []),
@@ -83,7 +132,7 @@ export const DocumentLibraryView: React.FC = () => {
     } catch {
       // 무시
     }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
     void reloadFoldersAndTags();
@@ -91,6 +140,9 @@ export const DocumentLibraryView: React.FC = () => {
 
   // 문서 목록 조회 (selectedDocId 의존성 제거로 중복 API 호출 차단)
   const reloadDocuments = useCallback(async () => {
+    if (isGuest) {
+      return;
+    }
     setIsLoading(true);
     try {
       if (debouncedSearchQuery) {
@@ -130,7 +182,7 @@ export const DocumentLibraryView: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedFolderId, selectedTag, sortBy, debouncedSearchQuery]);
+  }, [isGuest, selectedFolderId, selectedTag, sortBy, debouncedSearchQuery]);
 
   useEffect(() => {
     void reloadDocuments();
@@ -138,6 +190,9 @@ export const DocumentLibraryView: React.FC = () => {
 
   // 선택된 문서의 상세 정보 로드 (Inspector용)
   useEffect(() => {
+    if (isGuest) {
+      return;
+    }
     if (!selectedDocId) {
       setSelectedDocDetail(null);
       return;
@@ -154,7 +209,82 @@ export const DocumentLibraryView: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedDocId]);
+  }, [isGuest, selectedDocId]);
+
+  // GUEST 모드 시 샌드박스 상태 동기화
+  useEffect(() => {
+    if (!isGuest) {
+      return;
+    }
+    const folderNameMap = new Map<string, string>();
+    for (const f of sandboxFolders) {
+      folderNameMap.set(f.id, f.name);
+    }
+
+    setFolders(buildSandboxFolderTree(sandboxFolders));
+    setTags(buildSandboxTagItems(sandboxNotes));
+    setUntaggedCount(
+      sandboxNotes.filter((note) => note.tags.length === 0).length,
+    );
+
+    const baseNotes = debouncedSearchQuery
+      ? sandboxSearchNotes(debouncedSearchQuery)
+      : sandboxNotes;
+
+    const filtered = baseNotes.filter((note) => {
+      if (selectedFolderId && note.folderId !== selectedFolderId) {
+        return false;
+      }
+      if (selectedTag === '__untagged__') {
+        return note.tags.length === 0;
+      }
+      if (selectedTag) {
+        return note.tags.some(
+          (tagName) =>
+            tagName.toLowerCase() === selectedTag.toLowerCase(),
+        );
+      }
+      return true;
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    });
+
+    const mappedSummaries = sorted.map((n) =>
+      toDocumentSummary(n, folderNameMap),
+    );
+    setDocuments(mappedSummaries);
+    setSelectedDocId((prev) =>
+      prev && mappedSummaries.some((d) => d.id === prev)
+        ? prev
+        : mappedSummaries[0]?.id ?? null,
+    );
+  }, [
+    isGuest,
+    sandboxFolders,
+    sandboxNotes,
+    sandboxSearchNotes,
+    debouncedSearchQuery,
+    selectedFolderId,
+    selectedTag,
+    sortBy,
+  ]);
+
+  useEffect(() => {
+    if (!isGuest) {
+      return;
+    }
+    if (!selectedDocId) {
+      setSelectedDocDetail(null);
+      return;
+    }
+    const found = sandboxNotes.find((n) => n.id === selectedDocId);
+    setSelectedDocDetail(found ? toDocumentDetail(found) : null);
+  }, [isGuest, selectedDocId, sandboxNotes]);
 
   // 탭(all / recent / starred) 필터 적용 목록
   const displayedDocuments = useMemo(() => {
@@ -173,9 +303,24 @@ export const DocumentLibraryView: React.FC = () => {
 
     setIsImporting(true);
     try {
-      const created = await importDocument(file, selectedFolderId);
-      await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
-      setSelectedDocId(created.id);
+      if (isGuest) {
+        const rawText = await file.text();
+        const titleFromFilename =
+          file.name.replace(/\.(md|markdown)$/i, '').trim() || '가져온 노트';
+        const headingMatch = rawText.match(/^#\s+(.+)$/m);
+        const created = sandbox.createNote({
+          title: headingMatch?.[1]?.trim() || titleFromFilename,
+          content: rawText,
+          folderId: selectedFolderId ?? null,
+          tags: ['가져오기'],
+        });
+        setSelectedDocId(created.id);
+        toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+      } else {
+        const created = await importDocument(file, selectedFolderId);
+        await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
+        setSelectedDocId(created.id);
+      }
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -191,6 +336,12 @@ export const DocumentLibraryView: React.FC = () => {
   // 문서 삭제
   const handleDeleteDoc = useCallback(
     async (id: string) => {
+      if (isGuest) {
+        sandboxDeleteNote(id);
+        setSelectedDocId((prev) => (prev === id ? null : prev));
+        toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+        return;
+      }
       if (!window.confirm(t('markdownDocs.library.confirmDeleteDoc'))) return;
       try {
         await deleteDocument(id);
@@ -204,12 +355,25 @@ export const DocumentLibraryView: React.FC = () => {
         alert(msg);
       }
     },
-    [reloadDocuments, reloadFoldersAndTags, t],
+    [
+      isGuest,
+      sandboxDeleteNote,
+      toast,
+      reloadDocuments,
+      reloadFoldersAndTags,
+      t,
+    ],
   );
 
   // 폴더 삭제
   const handleDeleteFolder = useCallback(
     async (folderId: string) => {
+      if (isGuest) {
+        sandboxDeleteFolder(folderId);
+        setSelectedFolderId((prev) => (prev === folderId ? null : prev));
+        toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
+        return;
+      }
       if (!window.confirm(t('markdownDocs.library.confirmDeleteFolder')))
         return;
       try {
@@ -225,7 +389,14 @@ export const DocumentLibraryView: React.FC = () => {
         alert(msg);
       }
     },
-    [reloadDocuments, reloadFoldersAndTags, t],
+    [
+      isGuest,
+      sandboxDeleteFolder,
+      toast,
+      reloadDocuments,
+      reloadFoldersAndTags,
+      t,
+    ],
   );
 
   const handleOpenCreateFolderModal = useCallback((parentId?: string | null) => {
@@ -267,6 +438,31 @@ export const DocumentLibraryView: React.FC = () => {
 
       {/* PANE 2: Main Document Library & List Area */}
       <section className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden">
+        {isGuest && (
+          <div className="p-3 pb-0">
+            <InlineCallout
+              variant="info"
+              title="방문자 체험 모드 — 인메모리 노트 샌드박스"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    sandbox.resetToInitialSeed();
+                    toast?.showToast({
+                      variant: 'info',
+                      message: '체험 노트를 초기 샘플로 복원했습니다.',
+                    });
+                  }}
+                >
+                  체험 데이터 초기화
+                </Button>
+              }
+            >
+              작성·수정·삭제한 노트와 폴더는 브라우저 메모리에만 임시 유지되며 서버 DB에 저장되지 않습니다.
+            </InlineCallout>
+          </div>
+        )}
         {/* Top Action Bar */}
         <div className="p-3 border-b border-outline-variant bg-surface flex flex-col gap-2.5 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -313,8 +509,8 @@ export const DocumentLibraryView: React.FC = () => {
               type="button"
               onClick={() => {
                 const targetUrl = selectedFolderId
-                  ? `/docs/new?folderId=${selectedFolderId}`
-                  : '/docs/new';
+                  ? `${basePath}/new?folderId=${selectedFolderId}`
+                  : `${basePath}/new`;
                 navigate(targetUrl);
               }}
               className="h-8 px-3 flex items-center gap-1.5 bg-on-background text-surface font-medium hover:bg-surface-bright hover:text-on-surface rounded text-label-md font-label-md transition-colors shadow-none"
@@ -491,8 +687,8 @@ export const DocumentLibraryView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   const targetUrl = selectedFolderId
-                    ? `/docs/new?folderId=${selectedFolderId}`
-                    : '/docs/new';
+                    ? `${basePath}/new?folderId=${selectedFolderId}`
+                    : `${basePath}/new`;
                   navigate(targetUrl);
                 }}
                 className="h-8 px-3 rounded bg-surface-container-highest hover:bg-surface-bright text-on-surface text-label-md font-label-md border border-outline-variant transition-colors"
@@ -544,9 +740,20 @@ export const DocumentLibraryView: React.FC = () => {
       {/* PANE 3: Quick Details Preview Pane & Inspector */}
       <DocumentInspector
         document={selectedDocDetail}
-        onEdit={(id) => navigate(`/docs/${id}/edit`)}
-        onRead={(id) => navigate(`/docs/${id}`)}
+        onEdit={(id) => navigate(`${basePath}/${id}/edit`)}
+        onRead={(id) => navigate(`${basePath}/${id}`)}
         onExportPdf={async (id) => {
+          if (isGuest && selectedDocDetail) {
+            downloadMarkdown({
+              title: selectedDocDetail.title,
+              content: selectedDocDetail.content,
+            });
+            toast?.showToast({
+              variant: 'info',
+              message: '체험 모드에서는 서버 PDF 대신 .md 원본 파일을 내려받습니다.',
+            });
+            return;
+          }
           try {
             await exportDocumentPdf(id, undefined, `${selectedDocDetail?.title || 'document'}.pdf`);
           } catch (err: unknown) {
@@ -568,6 +775,21 @@ export const DocumentLibraryView: React.FC = () => {
         folders={folders}
         targetFolder={targetFolderForEdit}
         initialParentId={createFolderParentId}
+        onSubmitOverride={
+          isGuest
+            ? ({ id, name, parentId }) => {
+                if (id) {
+                  sandbox.updateFolder(id, { name, parentId });
+                } else {
+                  sandbox.createFolder(name, parentId);
+                }
+                toast?.showToast({
+                  variant: 'info',
+                  message: GUEST_TOAST_MESSAGE,
+                });
+              }
+            : undefined
+        }
       />
     </div>
   );

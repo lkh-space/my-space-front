@@ -12,6 +12,11 @@ interface FolderFormModalProps {
   folders: FolderTreeNode[];
   targetFolder?: FolderTreeNode | null;
   initialParentId?: string | null;
+  onSubmitOverride?: (payload: {
+    id?: string;
+    name: string;
+    parentId: string | null;
+  }) => Promise<void> | void;
 }
 
 // 모든 하위 자식 ID를 재귀적으로 수집
@@ -47,6 +52,7 @@ export const FolderFormModal: React.FC<FolderFormModalProps> = ({
   folders,
   targetFolder,
   initialParentId,
+  onSubmitOverride,
 }) => {
   const isEdit = Boolean(targetFolder);
   const [name, setName] = useState('');
@@ -85,7 +91,13 @@ export const FolderFormModal: React.FC<FolderFormModalProps> = ({
     setError(null);
 
     try {
-      if (isEdit && targetFolder) {
+      if (onSubmitOverride) {
+        await onSubmitOverride({
+          id: targetFolder?.id,
+          name: name.trim(),
+          parentId: parentId || null,
+        });
+      } else if (isEdit && targetFolder) {
         await updateFolder(targetFolder.id, {
           name: name.trim(),
           parentId: parentId || null,

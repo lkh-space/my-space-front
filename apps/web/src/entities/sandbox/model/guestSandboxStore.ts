@@ -35,6 +35,28 @@ function generateSandboxId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function collectSandboxDescendantFolderIds(
+  folders: SandboxFolderEntity[],
+  rootId: string,
+): Set<string> {
+  const result = new Set<string>([rootId]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const folder of folders) {
+      if (
+        folder.parentId &&
+        result.has(folder.parentId) &&
+        !result.has(folder.id)
+      ) {
+        result.add(folder.id);
+        expanded = true;
+      }
+    }
+  }
+  return result;
+}
+
 function asRecord(val: unknown): Record<string, unknown> | null {
   return val && typeof val === 'object' ? (val as Record<string, unknown>) : null;
 }
@@ -458,6 +480,83 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         ...snapshot,
         sampleVersion,
         isHydratedFromServer: true,
+      });
+    },
+
+    createFolder: (name: string, parentId?: string | null) => {
+      const created: SandboxFolderEntity = {
+        id: generateSandboxId('sandbox-folder'),
+        parentId: parentId ?? null,
+        name: name.trim() || '새 폴더',
+      };
+      commit({
+        ...snapshot,
+        folders: [...snapshot.folders, created],
+      });
+      return created;
+    },
+
+    updateFolder: (
+      id: string,
+      data: { name: string; parentId?: string | null },
+    ) => {
+      const target = snapshot.folders.find((f) => f.id === id);
+      if (!target) {
+        return null;
+      }
+      const nextParentId =
+        data.parentId !== undefined ? data.parentId : target.parentId;
+      const forbiddenParents = collectSandboxDescendantFolderIds(
+        snapshot.folders,
+        id,
+      );
+      const safeParentId =
+        nextParentId && forbiddenParents.has(nextParentId)
+          ? target.parentId
+          : nextParentId ?? null;
+
+      let updated: SandboxFolderEntity | null = null;
+      const nextFolders = snapshot.folders.map((folder) => {
+        if (folder.id !== id) {
+          return folder;
+        }
+        updated = {
+          ...folder,
+          name: data.name.trim() || folder.name,
+          parentId: safeParentId,
+        };
+        return updated;
+      });
+      if (!updated) {
+        return null;
+      }
+      commit({
+        ...snapshot,
+        folders: nextFolders,
+      });
+      return updated;
+    },
+
+    deleteFolder: (id: string) => {
+      const idsToDelete = collectSandboxDescendantFolderIds(
+        snapshot.folders,
+        id,
+      );
+      const nextFolders = snapshot.folders.filter(
+        (folder) => !idsToDelete.has(folder.id),
+      );
+      if (nextFolders.length === snapshot.folders.length) {
+        return;
+      }
+      const nextNotes = snapshot.notes.map((note) =>
+        note.folderId && idsToDelete.has(note.folderId)
+          ? { ...note, folderId: null }
+          : note,
+      );
+      commit({
+        ...snapshot,
+        folders: nextFolders,
+        notes: nextNotes,
       });
     },
 
@@ -909,6 +1008,14 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         aiMessages: [...snapshot.aiMessages, userMessage, assistantMessage],
       });
       return { userMessage, assistantMessage };
+    },
+
+    resetAiMessages: () => {
+      const initialSeed = createInitialSandboxSeed(snapshot.isGuest);
+      commit({
+        ...snapshot,
+        aiMessages: initialSeed.aiMessages,
+      });
     },
   };
 }

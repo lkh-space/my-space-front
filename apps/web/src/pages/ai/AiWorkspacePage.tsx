@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import './ai-workspace-page.css';
+import { useOptionalCurrentUser } from '../../entities/auth';
 import { useAiStream } from '../../entities/ai';
 import { createDocument } from '../../entities/markdown';
+import { useGuestSandbox } from '../../entities/sandbox';
+import { Button, InlineCallout, useOptionalToast } from '../../shared/ui';
 import { addRecentTask } from '../../shared/utils/storage';
 import {
   JarvisHoloCore,
@@ -12,7 +15,15 @@ import {
   FollowUpInputBar,
 } from '../../features/ai';
 
+const GUEST_TOAST_MESSAGE = '체험 데이터가 임시 반영되었습니다. (서버 미저장)';
+
 export const AiWorkspacePage: React.FC = () => {
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sandbox = useGuestSandbox();
+  const { createNote: sandboxCreateNote } = sandbox;
+  const toast = useOptionalToast();
+
   const {
     engineState,
     isProcessing,
@@ -31,7 +42,7 @@ export const AiWorkspacePage: React.FC = () => {
     sendFollowUpText,
     clearMessages,
     createNewSession,
-  } = useAiStream();
+  } = useAiStream({ isGuest });
 
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const isSpaceKeyDownRef = useRef<boolean>(false);
@@ -113,41 +124,59 @@ export const AiWorkspacePage: React.FC = () => {
     toggleMicMute,
   ]);
 
-  const handleSaveToMarkdown = useCallback(async (content: string) => {
-    const title = `JARVIS Spoken Note - ${new Date().toLocaleDateString()}`;
-    try {
-      await createDocument({
-        title,
-        content,
-        tags: ['jarvis', 'ai-note'],
-      });
-    } catch {
-      // 오프라인 또는 백엔드 미연결 시 로컬 스토리지 안전 폴백
-      try {
-        const stored = localStorage.getItem('my-space-docs');
-        const parsed: unknown = stored ? JSON.parse(stored) : [];
-        const docs = Array.isArray(parsed) ? parsed : [];
-        const newDoc = {
-          id: `doc-${Date.now()}`,
+  const handleSaveToMarkdown = useCallback(
+    async (content: string) => {
+      const title = `JARVIS Spoken Note - ${new Date().toLocaleDateString()}`;
+      if (isGuest) {
+        sandboxCreateNote({
           title,
           content,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        localStorage.setItem('my-space-docs', JSON.stringify([newDoc, ...docs]));
-      } catch {
-        // storage error fallback
+          tags: ['jarvis', '체험'],
+        });
+        toast?.showToast({
+          variant: 'info',
+          message: GUEST_TOAST_MESSAGE,
+        });
+        return;
       }
-    }
 
-    addRecentTask({
-      title: `${title}.md`,
-      type: 'markdown',
-      status: 'COMPLETED',
-      detail: 'J.A.R.V.I.S. 음성 노트 마크다운 저장 완료',
-    });
-    alert('마크다운 문서 스튜디오에 성공적으로 저장되었습니다.');
-  }, []);
+      try {
+        await createDocument({
+          title,
+          content,
+          tags: ['jarvis', 'ai-note'],
+        });
+        addRecentTask({
+          title: `${title}.md`,
+          type: 'markdown',
+          status: 'COMPLETED',
+          detail: 'J.A.R.V.I.S. 음성 노트 마크다운 저장 완료',
+        });
+        if (toast) {
+          toast.showToast({
+            variant: 'success',
+            message: '마크다운 문서 스튜디오에 성공적으로 저장되었습니다.',
+          });
+        } else {
+          alert('마크다운 문서 스튜디오에 성공적으로 저장되었습니다.');
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : '마크다운 노트 저장에 실패했습니다.';
+        if (toast) {
+          toast.showToast({
+            variant: 'danger',
+            message: msg,
+          });
+        } else {
+          alert(msg);
+        }
+      }
+    },
+    [isGuest, sandboxCreateNote, toast],
+  );
 
   return (
     <div
@@ -172,7 +201,7 @@ export const AiWorkspacePage: React.FC = () => {
             <div className="stage-telemetry-strip">
               <span className="telemetry-online-tag">
                 <span className="tag-dot" />
-                Neural Stream: Online
+                {isGuest ? 'Sandbox Mock: Ready' : 'Neural Stream: Online'}
               </span>
               <span>/</span>
               <span>
@@ -190,6 +219,30 @@ export const AiWorkspacePage: React.FC = () => {
               <span className="telemetry-tag-synth">Holographic Synthesis</span>
             </div>
           </header>
+
+          {isGuest && (
+            <InlineCallout
+              variant="info"
+              title="방문자 체험 AI 모의 어시스턴트"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    sandbox.resetAiMessages();
+                    toast?.showToast({
+                      variant: 'info',
+                      message: '체험 AI 대화를 초기 안내로 복원했습니다.',
+                    });
+                  }}
+                >
+                  체험 대화 초기화
+                </Button>
+              }
+            >
+              체험 모드에서는 실제 외부 LLM 및 개인 데이터 RAG 호출 없이 사전 정의된 모의 응답을 제공합니다.
+            </InlineCallout>
+          )}
 
           {/* Central JARVIS Holographic Core */}
           <JarvisHoloCore engineState={engineState} />

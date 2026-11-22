@@ -1,4 +1,4 @@
-import { useAuth, AuthContextValue } from '../model/AuthContext';
+import { useAuth, useOptionalAuth, AuthContextValue } from '../model/AuthContext';
 import {
   CurrentUser,
   isGuestUser,
@@ -21,6 +21,24 @@ export function useCurrentUser(): UseCurrentUserReturn {
   const auth = useAuth();
   const { user } = auth;
 
+  return {
+    ...auth,
+    isOwner: isOwnerUser(user),
+    isLocalAdmin: isLocalAdminUser(user),
+    isGuest: isGuestUser(user),
+    isAdmin: isAdminUser(user),
+  };
+}
+
+/**
+ * AuthProvider 외부에서도 예외 없이 호출 가능한 선택적 사용자 훅
+ */
+export function useOptionalCurrentUser(): UseCurrentUserReturn | null {
+  const auth = useOptionalAuth();
+  if (!auth) {
+    return null;
+  }
+  const { user } = auth;
   return {
     ...auth,
     isOwner: isOwnerUser(user),

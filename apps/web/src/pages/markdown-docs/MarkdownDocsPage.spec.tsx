@@ -1,6 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider, CurrentUser } from '../../entities/auth';
+import { guestSandboxStore } from '../../entities/sandbox';
+import { ToastProvider } from '../../shared/ui';
 import { MarkdownDocsPage } from './MarkdownDocsPage';
 
 const { mockFolders, mockTags, mockDocs, mockDocDetail } = vi.hoisted(() => {
@@ -82,9 +85,24 @@ vi.mock('../../entities/markdown', async (importOriginal) => {
   };
 });
 
+const LocationTracker: React.FC = () => {
+  const location = useLocation();
+  return <div data-testid="notes-location">{location.pathname}</div>;
+};
+
+const guestUser: CurrentUser = {
+  username: 'guest',
+  displayName: 'Guest Reviewer',
+  role: 'GUEST',
+};
+
 describe('MarkdownDocsPage Component & Sub-routing', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    guestSandboxStore.setGuestMode(false);
+    guestSandboxStore.resetToInitialSeed();
 
     if (typeof Range !== 'undefined') {
       Range.prototype.getClientRects = () =>
@@ -270,6 +288,120 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       );
       expect(saveBtn.hasAttribute('disabled')).toBe(false);
     });
+
+    it('v2 3종 뷰 모드(편집/분할/미리보기) 전환 및 /spaces/notes 베이스 경로 유지가 동작해야 한다', async () => {
+      const markdown = await import('../../entities/markdown');
+      vi.spyOn(markdown, 'createDocument').mockResolvedValueOnce({
+        id: 'v2-doc-1',
+        title: '새 문서',
+        folderId: null,
+        tags: [],
+        content: '# 테스트',
+        currentVersion: 1,
+        frontmatter: {},
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      const { container } = render(
+        <MemoryRouter initialEntries={['/spaces/notes/new']}>
+          <LocationTracker />
+          <Routes>
+            <Route path="spaces/notes/*" element={<MarkdownDocsPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      // 초기 기본값: 분할 뷰(에디터 + 미리보기 동시 표시)
+      expect(await screen.findByText('Live Render Canvas')).toBeTruthy();
+      expect(container.querySelector('.editor-pane-left')).toBeTruthy();
+      expect(container.querySelector('.editor-pane-right')).toBeTruthy();
+
+      // 편집 단독
+      fireEvent.click(screen.getByRole('tab', { name: '편집' }));
+      expect(container.querySelector('.editor-pane-left')).toBeTruthy();
+      expect(container.querySelector('.editor-pane-right')).toBeNull();
+
+      // 미리보기 단독
+      fireEvent.click(screen.getByRole('tab', { name: '미리보기' }));
+      expect(container.querySelector('.editor-pane-left')).toBeNull();
+      expect(container.querySelector('.editor-pane-right')).toBeTruthy();
+
+      // 저장 시 /spaces/notes/v2-doc-1 로 이동
+      fireEvent.click(screen.getByRole('button', { name: /저장 \(Save\)/i }));
+      await waitFor(() => {
+        expect(screen.getByTestId('notes-location').textContent).toBe(
+          '/spaces/notes/v2-doc-1',
+        );
+      });
+    });
+  });
+
+  describe('방문자(GUEST) 인메모리 노트 샌드박스 격리 (ADR-0007, FE-005)', () => {
+    afterEach(() => {
+      global.fetch = originalFetch;
+      guestSandboxStore.setGuestMode(false);
+      guestSandboxStore.resetToInitialSeed();
+    });
+
+    it('GUEST 모드에서 /spaces/notes 접속 시 개인 마크다운 API를 호출하지 않고 인메모리에서 조회·작성·저장한다', async () => {
+      guestSandboxStore.setGuestMode(true);
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+      }) as unknown as typeof fetch;
+
+      const markdown = await import('../../entities/markdown');
+      const initialCount = guestSandboxStore.getSnapshot().notes.length;
+
+      render(
+        <MemoryRouter initialEntries={['/spaces/notes']}>
+          <AuthProvider initialUser={guestUser} initialLoading={false}>
+            <ToastProvider>
+              <LocationTracker />
+              <Routes>
+                <Route path="spaces/notes/*" element={<MarkdownDocsPage />} />
+              </Routes>
+            </ToastProvider>
+          </AuthProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        await screen.findByText('방문자 체험 모드 — 인메모리 노트 샌드박스'),
+      ).toBeTruthy();
+      expect(
+        screen.getAllByText('my-space 체험 워크스페이스 안내').length,
+      ).toBeGreaterThanOrEqual(1);
+
+      expect(markdown.fetchDocuments).not.toHaveBeenCalled();
+      expect(markdown.fetchFolders).not.toHaveBeenCalled();
+      expect(markdown.fetchTags).not.toHaveBeenCalled();
+
+      // 새 문서 작성 -> 저장 -> GuestSandboxStore 반영 및 토스트 확인
+      fireEvent.click(screen.getByRole('button', { name: /새 문서 작성/ }));
+      expect(
+        await screen.findByRole('button', { name: /저장 \(Save\)/i }),
+      ).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole('button', { name: /저장 \(Save\)/i }),
+      );
+
+      await waitFor(() => {
+        expect(guestSandboxStore.getSnapshot().notes.length).toBe(
+          initialCount + 1,
+        );
+      });
+      expect(markdown.createDocument).not.toHaveBeenCalled();
+      expect(
+        await screen.findByText(
+          '체험 데이터가 임시 반영되었습니다. (서버 미저장)',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByTestId('notes-location').textContent).toMatch(
+        /^\/spaces\/notes\/sandbox-note-/,
+      );
+    }, 15000);
   });
 });
 
