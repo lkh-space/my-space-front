@@ -216,7 +216,7 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
-      expect(screen.getByText('SCR-062')).toBeTruthy();
+      expect(screen.getByText('최소 송금 정산 플랜')).toBeTruthy();
     });
 
     it('/guest 접속 시 사이드바 없는 단독 체험 안내 셸(SCR-090)이 렌더링되어야 한다', async () => {

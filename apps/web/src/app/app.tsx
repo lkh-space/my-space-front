@@ -20,6 +20,19 @@ const JwtToolPage = lazy(() => import('../pages/tools/dev/JwtToolPage'));
 const TimestampToolPage = lazy(
   () => import('../pages/tools/dev/TimestampToolPage'),
 );
+const DutchpayToolPage = lazy(
+  () => import('../pages/tools/calc/DutchpayToolPage'),
+);
+const SalaryToolPage = lazy(
+  () => import('../pages/tools/calc/SalaryToolPage'),
+);
+const LoanToolPage = lazy(() => import('../pages/tools/calc/LoanToolPage'));
+const UnitPriceToolPage = lazy(
+  () => import('../pages/tools/calc/UnitPriceToolPage'),
+);
+const DateBusinessToolPage = lazy(
+  () => import('../pages/tools/calc/DateBusinessToolPage'),
+);
 const PlaceholderPage = lazy(
   () => import('../pages/placeholder/PlaceholderPage'),
 );
@@ -254,58 +267,23 @@ export function App({ initialUser }: AppProps = {}) {
             {/* 계산기 도구 (SCR-062 ~ SCR-066) */}
             <Route
               path="tools/calculator/dutchpay"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-062"
-                  title="더치페이 계산기"
-                  description="참여자와 차수별 결제 내역으로 최소 송금 횟수 상계 정산 플랜을 계산합니다."
-                  icon="payments"
-                />,
-              )}
+              element={withSuspense(<DutchpayToolPage />)}
             />
             <Route
               path="tools/calculator/salary"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-063"
-                  title="급여·실수령액 계산기"
-                  description="2026년 4대 보험 및 소득세 기준을 반영해 예상 월 실수령액을 산출합니다."
-                  icon="account_balance_wallet"
-                />,
-              )}
+              element={withSuspense(<SalaryToolPage />)}
             />
             <Route
               path="tools/calculator/loan"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-064"
-                  title="대출·예적금 계산기"
-                  description="원리금균등·원금균등 상환과 예적금 이자를 회차별 스케줄 표로 계산합니다."
-                  icon="savings"
-                />,
-              )}
+              element={withSuspense(<LoanToolPage />)}
             />
             <Route
               path="tools/calculator/unit-price"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-065"
-                  title="단가 비교 계산기"
-                  description="100g, 100ml, 개당 단가를 환산해 여러 상품의 실질 최저가를 비교합니다."
-                  icon="compare"
-                />,
-              )}
+              element={withSuspense(<UnitPriceToolPage />)}
             />
             <Route
               path="tools/calculator/date"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-066"
-                  title="날짜·D-day 계산기"
-                  description="두 날짜 간 일수, D-day 및 주말·공휴일을 제외한 영업일 수를 계산합니다."
-                  icon="calendar_today"
-                />,
-              )}
+              element={withSuspense(<DateBusinessToolPage />)}
             />
 
             {/* v1 레거시 경로 호환 별칭 */}

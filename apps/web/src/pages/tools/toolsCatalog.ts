@@ -230,7 +230,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '오프라인 지원 · 로컬',
     offlineSupported: true,
     keywords: ['더치페이', '정산', '송금', '회식', 'n분의1'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'calc-salary',
@@ -244,7 +244,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '오프라인 지원 · 로컬',
     offlineSupported: true,
     keywords: ['연봉', '월급', '실수령액', '4대보험', '세금', '급여'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'calc-loan',
@@ -258,7 +258,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '오프라인 지원 · 로컬',
     offlineSupported: true,
     keywords: ['대출', '예금', '적금', '이자', '상환', '원리금균등'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'calc-unit-price',
@@ -272,7 +272,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '오프라인 지원 · 로컬',
     offlineSupported: true,
     keywords: ['단가', '최저가', '마트', '가성비', '무게', '부피'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'calc-date',
@@ -286,6 +286,6 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '오프라인 지원 · 로컬',
     offlineSupported: true,
     keywords: ['날짜', '디데이', 'dday', '영업일', '공휴일', '근무일'],
-    status: 'planned',
+    status: 'ready',
   },
 ];
