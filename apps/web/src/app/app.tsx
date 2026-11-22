@@ -39,6 +39,15 @@ const MarkdownConvertToolPage = lazy(
 const ImageExifToolPage = lazy(
   () => import('../pages/tools/images/ImageExifToolPage'),
 );
+const ImageCompressToolPage = lazy(
+  () => import('../pages/tools/images/ImageCompressToolPage'),
+);
+const ImageResizeToolPage = lazy(
+  () => import('../pages/tools/images/ImageResizeToolPage'),
+);
+const ImageConvertToolPage = lazy(
+  () => import('../pages/tools/images/ImageConvertToolPage'),
+);
 const PlaceholderPage = lazy(
   () => import('../pages/placeholder/PlaceholderPage'),
 );
@@ -198,36 +207,15 @@ export function App({ initialUser }: AppProps = {}) {
             {/* 이미지 도구 (SCR-053 ~ SCR-056) */}
             <Route
               path="tools/images/compress"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-053"
-                  title="이미지 압축"
-                  description="손실·무손실 압축 설정으로 다중 이미지를 브라우저 내부에서 경량화합니다."
-                  icon="compress"
-                />,
-              )}
+              element={withSuspense(<ImageCompressToolPage />)}
             />
             <Route
               path="tools/images/resize"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-054"
-                  title="이미지 크기 조절"
-                  description="종횡비 잠금과 픽셀 단위로 이미지 해상도를 손쉽게 조절합니다."
-                  icon="photo_size_select_large"
-                />,
-              )}
+              element={withSuspense(<ImageResizeToolPage />)}
             />
             <Route
               path="tools/images/convert"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-055"
-                  title="이미지 포맷 변환"
-                  description="JPEG, PNG, WebP, AVIF 포맷 간 로컬 브라우저 변환을 수행합니다."
-                  icon="transform"
-                />,
-              )}
+              element={withSuspense(<ImageConvertToolPage />)}
             />
             <Route
               path="tools/images/exif"

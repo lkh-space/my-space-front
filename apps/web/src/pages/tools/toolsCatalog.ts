@@ -100,7 +100,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: 'Web Worker 로컬',
     offlineSupported: true,
     keywords: ['image', 'compress', '압축', '용량', 'zip'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'image-resize',
@@ -114,7 +114,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: 'Web Worker 로컬',
     offlineSupported: true,
     keywords: ['image', 'resize', '크기', '리사이즈', '해상도'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'image-convert',
@@ -128,7 +128,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: 'Web Worker 로컬',
     offlineSupported: true,
     keywords: ['image', 'webp', 'png', 'jpeg', 'avif', '포맷', '변환'],
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'image-exif',

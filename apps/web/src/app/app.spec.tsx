@@ -249,6 +249,49 @@ describe('App', () => {
       ).toBeGreaterThan(0);
     }, 15000);
 
+    it('/tools/images/compress가 이미지 압축 실기능 페이지로 렌더링되어야 한다', async () => {
+      renderApp(['/tools/images/compress']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '이미지 압축' }),
+          ).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(
+        screen.getByRole('tab', { name: '손실 압축 (권장)' }),
+      ).toBeTruthy();
+    }, 15000);
+
+    it('/tools/images/resize가 이미지 크기 조절 실기능 페이지로 렌더링되어야 한다', async () => {
+      renderApp(['/tools/images/resize']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '이미지 크기 조절' }),
+          ).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(
+        screen.getByRole('tab', { name: '픽셀(px) 지정' }),
+      ).toBeTruthy();
+    }, 15000);
+
+    it('/tools/images/convert가 이미지 포맷 변환 실기능 페이지로 렌더링되어야 한다', async () => {
+      renderApp(['/tools/images/convert']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '이미지 포맷 변환' }),
+          ).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(screen.getByRole('tab', { name: 'WebP' })).toBeTruthy();
+    }, 15000);
+
     it('/guest 접속 시 사이드바 없는 단독 체험 안내 셸(SCR-090)이 렌더링되어야 한다', async () => {
       renderApp(['/guest'], mockGuestUser);
 
