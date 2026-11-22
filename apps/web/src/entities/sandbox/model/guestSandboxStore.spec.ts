@@ -1,0 +1,133 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createGuestSandboxStore } from './guestSandboxStore';
+
+describe('GuestSandboxStore (FE-005, ADR-0007)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('노트·피드·일정·알림·AI 샘플의 생성·수정·삭제·검색 및 초기화를 인메모리에서 처리한다', () => {
+    const store = createGuestSandboxStore(true);
+    const initialCount = store.getSnapshot().notes.length;
+
+    const created = store.createNote({
+      title: '체험 메모 추가',
+      content: '새로고침 전까지 유지되는 메모',
+      tags: ['메모'],
+    });
+    expect(store.getSnapshot().notes.length).toBe(initialCount + 1);
+    expect(store.searchNotes('체험 메모')).toHaveLength(1);
+
+    const updated = store.updateNote(created.id, {
+      title: '수정된 체험 메모',
+    });
+    expect(updated?.title).toBe('수정된 체험 메모');
+
+    store.markFeedAsRead('sample-item-1');
+    expect(
+      store.getSnapshot().feedItems.find((i) => i.id === 'sample-item-1')
+        ?.isRead,
+    ).toBe(true);
+
+    store.markAllFeedsAsRead();
+    expect(store.getSnapshot().feedItems.every((i) => i.isRead)).toBe(true);
+
+    const sched = store.createSchedule({
+      title: '신규 체험 일정',
+      type: 'dday',
+      targetDate: '2026-12-31',
+    });
+    expect(store.getSnapshot().schedules.some((s) => s.id === sched.id)).toBe(
+      true,
+    );
+
+    const aiTurn = store.appendAiSampleTurn('일정 보여줘');
+    expect(aiTurn.assistantMessage.content).toContain('체험 모의 응답');
+
+    store.markAllNotificationsAsRead();
+    expect(store.getSnapshot().notifications.every((n) => n.isRead)).toBe(
+      true,
+    );
+
+    store.deleteNote(created.id);
+    store.deleteSchedule(sched.id);
+
+    // 초기화 시 초기 번들 시드 데이터로 즉각 복원되어야 함
+    store.resetToInitialSeed();
+    const resetState = store.getSnapshot();
+    expect(resetState.notes.length).toBe(initialCount);
+    expect(resetState.feedItems.some((i) => !i.isRead)).toBe(true);
+    expect(resetState.notifications.some((n) => !n.isRead)).toBe(true);
+    expect(resetState.aiMessages).toHaveLength(1);
+    expect(resetState.isGuest).toBe(true);
+  });
+
+  it('브라우저 영속 저장소(localStorage, sessionStorage)에는 어떤 데이터도 기록하지 않는다', () => {
+    const localSetSpy = vi.spyOn(Storage.prototype, 'setItem');
+    const store = createGuestSandboxStore(true);
+
+    store.createNote({ title: '비밀 테스트', content: '본문' });
+    store.createSchedule({
+      title: '일정',
+      type: 'expiry',
+      targetDate: '2026-12-20',
+    });
+    store.markAllFeedsAsRead();
+    store.appendAiSampleTurn('노트 저장해줘');
+    store.resetToInitialSeed();
+
+    expect(localSetSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('두 스토어(탭) 인스턴스 간 변경은 서로 완전히 격리되어야 한다', () => {
+    const tabA = createGuestSandboxStore(true);
+    const tabB = createGuestSandboxStore(true);
+
+    tabA.createNote({ title: '탭 A 전용 노트', content: 'tabA' });
+    tabA.markAllFeedsAsRead();
+
+    expect(tabA.searchNotes('탭 A 전용')).toHaveLength(1);
+    expect(tabB.searchNotes('탭 A 전용')).toHaveLength(0);
+    expect(tabB.getSnapshot().feedItems.some((i) => !i.isRead)).toBe(true);
+  });
+
+  it('applyServerSample로 서버 읽기 전용 샘플을 반영한 뒤 resetToInitialSeed로 초기화할 수 있다', () => {
+    const store = createGuestSandboxStore(true);
+
+    store.applyServerSample('notes', {
+      space: 'notes',
+      sampleVersion: 'srv-2026-11',
+      data: {
+        folders: {
+          items: [{ id: 'f-1', parentId: null, name: '서버 샘플 폴더' }],
+        },
+        documents: [
+          {
+            id: 'srv-doc-1',
+            title: '서버 제공 샘플 노트',
+            content: '읽기 전용 시드',
+            folderId: 'f-1',
+            tags: ['server'],
+            updatedAt: '2026-11-22T10:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    expect(store.getSnapshot().sampleVersion).toBe('srv-2026-11');
+    expect(store.getSnapshot().isHydratedFromServer).toBe(true);
+    expect(store.getSnapshot().notes[0].title).toBe('서버 제공 샘플 노트');
+
+    store.resetToInitialSeed();
+    expect(store.getSnapshot().isHydratedFromServer).toBe(false);
+    expect(store.searchNotes('서버 제공 샘플 노트')).toHaveLength(0);
+  });
+});

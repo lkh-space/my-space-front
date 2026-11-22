@@ -1,20 +1,88 @@
 import { ApiError, ApiErrorResponse, DownloadResult } from './types';
 import { extractFilenameFromContentDisposition } from './download';
+import { emitHttpAuthEvent } from './authEvents';
+
+function dispatchHttpAuthEvent(
+  status: number,
+  code: string | undefined,
+  message: string,
+  requestUrl: string,
+): void {
+  if (status === 401) {
+    emitHttpAuthEvent({
+      type: 'unauthorized',
+      statusCode: 401,
+      code: code || 'ERR_AUTH_UNAUTHENTICATED',
+      message,
+      path: requestUrl,
+    });
+    return;
+  }
+
+  if (status === 403) {
+    if (code === 'ERR_AUTH_ORIGIN_REJECTED') {
+      emitHttpAuthEvent({
+        type: 'origin_rejected',
+        statusCode: 403,
+        code: 'ERR_AUTH_ORIGIN_REJECTED',
+        message,
+        path: requestUrl,
+      });
+      return;
+    }
+
+    emitHttpAuthEvent({
+      type: 'forbidden',
+      statusCode: 403,
+      code: code || 'ERR_AUTH_FORBIDDEN',
+      message,
+      path: requestUrl,
+    });
+  }
+}
 
 /**
- * 응답 객체로부터 에러 본문을 파싱하여 ApiError 또는 Error를 생성합니다.
+ * 응답 객체로부터 에러 본문(v1 JSON 및 v2 RFC 9457 application/problem+json)을 파싱하고
+ * 401/403 전역 이벤트를 발행한 뒤 ApiError 또는 Error를 생성합니다.
  */
-async function handleResponseError(response: Response): Promise<never> {
+async function handleResponseError(
+  response: Response,
+  requestUrl: string,
+): Promise<never> {
   const contentType = response.headers?.get?.('content-type') || '';
 
-  if (contentType.includes('application/json') || !response.headers) {
+  if (
+    contentType.includes('application/json') ||
+    contentType.includes('application/problem+json') ||
+    !response.headers
+  ) {
     try {
       const errorJson = (await response.json()) as Partial<ApiErrorResponse>;
       if (errorJson && typeof errorJson.code === 'string') {
-        throw new ApiError(errorJson as ApiErrorResponse);
+        const apiError = new ApiError({
+          ...(errorJson as ApiErrorResponse),
+          statusCode:
+            errorJson.statusCode ?? errorJson.status ?? response.status,
+          path: errorJson.path || errorJson.instance || requestUrl,
+        });
+        dispatchHttpAuthEvent(
+          response.status || apiError.statusCode,
+          apiError.code,
+          apiError.message,
+          requestUrl,
+        );
+        throw apiError;
       }
-      if (errorJson && typeof errorJson.message === 'string' && errorJson.message) {
-        throw new Error(errorJson.message);
+
+      const fallbackJsonMsg = errorJson?.message || errorJson?.detail;
+      if (typeof fallbackJsonMsg === 'string' && fallbackJsonMsg) {
+        dispatchHttpAuthEvent(
+          response.status,
+          undefined,
+          fallbackJsonMsg,
+          requestUrl,
+        );
+        throw new Error(fallbackJsonMsg);
       }
     } catch (e) {
       if (e instanceof ApiError) throw e;
@@ -38,9 +106,31 @@ async function handleResponseError(response: Response): Promise<never> {
     // 무시
   }
 
-  throw new Error(
-    errorText || `HTTP 요청 실패: ${response.status ?? ''} ${response.statusText ?? ''}`.trim(),
-  );
+  const fallbackMessage =
+    errorText ||
+    `HTTP 요청 실패: ${response.status ?? ''} ${response.statusText ?? ''}`.trim();
+
+  if (response.status === 401 || response.status === 403) {
+    const fallbackCode =
+      response.status === 401
+        ? 'ERR_AUTH_UNAUTHENTICATED'
+        : 'ERR_AUTH_FORBIDDEN';
+    dispatchHttpAuthEvent(
+      response.status,
+      fallbackCode,
+      fallbackMessage,
+      requestUrl,
+    );
+    throw new ApiError({
+      statusCode: response.status,
+      code: fallbackCode,
+      message: fallbackMessage,
+      timestamp: new Date().toISOString(),
+      path: requestUrl,
+    });
+  }
+
+  throw new Error(fallbackMessage);
 }
 
 /**
@@ -61,7 +151,7 @@ export async function getJson<T>(
   });
 
   if (!response.ok) {
-    await handleResponseError(response);
+    await handleResponseError(response, url);
   }
 
   return (await response.json()) as T;
@@ -89,7 +179,7 @@ async function requestJson<T>(
   });
 
   if (!response.ok) {
-    await handleResponseError(response);
+    await handleResponseError(response, url);
   }
 
   return (await response.json()) as T;
@@ -146,12 +236,12 @@ export async function deleteRequest(
   });
 
   if (!response.ok) {
-    await handleResponseError(response);
+    await handleResponseError(response, url);
   }
 }
 
 /**
- * FormData를 전송하고 JSON 응답을 받는 POST 요청
+ * FormData를 전송하고 JSON 응답을 받는 POST 요청 (same-origin 쿠키 포함)
  */
 export async function postFormData<T>(
   url: string,
@@ -160,6 +250,7 @@ export async function postFormData<T>(
 ): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     body: formData,
     ...init,
     headers: {
@@ -169,14 +260,14 @@ export async function postFormData<T>(
   });
 
   if (!response.ok) {
-    await handleResponseError(response);
+    await handleResponseError(response, url);
   }
 
   return (await response.json()) as T;
 }
 
 /**
- * FormData를 전송하고 바이너리 파일(Blob)을 다운로드하는 POST 요청
+ * FormData를 전송하고 바이너리 파일(Blob)을 다운로드하는 POST 요청 (same-origin 쿠키 포함)
  */
 export async function downloadBlob(
   url: string,
@@ -186,6 +277,7 @@ export async function downloadBlob(
 ): Promise<DownloadResult> {
   const response = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     body: formData,
     ...init,
     headers: {
@@ -194,7 +286,7 @@ export async function downloadBlob(
   });
 
   if (!response.ok) {
-    await handleResponseError(response);
+    await handleResponseError(response, url);
   }
 
   const contentDisposition = response.headers.get('content-disposition');

@@ -148,4 +148,11 @@ export function useToast(): ToastContextValue {
   return context;
 }
 
+/**
+ * ToastProvider 외부(단독 위젯 테스트 등)에서도 안전하게 호출 가능한 선택적 토스트 훅
+ */
+export function useOptionalToast(): ToastContextValue | null {
+  return useContext(ToastContext) ?? null;
+}
+
 export default ToastProvider;

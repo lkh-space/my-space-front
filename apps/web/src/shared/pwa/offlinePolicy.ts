@@ -48,11 +48,11 @@ const MANDATORY_OFFLINE_ROUTES: ReadonlySet<string> = new Set([
   '/tools/development/regex',
   '/tools/development/jwt',
   '/tools/development/timestamp',
-  '/tools/calc/dutchpay',
-  '/tools/calc/salary',
-  '/tools/calc/loan',
-  '/tools/calc/unit-price',
-  '/tools/calc/date',
+  '/tools/calculator/dutchpay',
+  '/tools/calculator/salary',
+  '/tools/calculator/loan',
+  '/tools/calculator/unit-price',
+  '/tools/calculator/date',
 ]);
 
 export interface MinimalBundleChunk {

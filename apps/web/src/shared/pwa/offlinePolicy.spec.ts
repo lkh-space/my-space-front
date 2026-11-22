@@ -46,11 +46,11 @@ describe('offlinePolicy (ADR-0009, NFR-005)', () => {
       '/tools/development/regex',
       '/tools/development/jwt',
       '/tools/development/timestamp',
-      '/tools/calc/dutchpay',
-      '/tools/calc/salary',
-      '/tools/calc/loan',
-      '/tools/calc/unit-price',
-      '/tools/calc/date',
+      '/tools/calculator/dutchpay',
+      '/tools/calculator/salary',
+      '/tools/calculator/loan',
+      '/tools/calculator/unit-price',
+      '/tools/calculator/date',
     ];
     for (const route of mandatoryRoutes) {
       expect(isMandatoryOfflineRoute(route)).toBe(true);

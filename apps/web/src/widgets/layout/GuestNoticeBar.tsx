@@ -3,12 +3,15 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../shared/i18n';
 import { useCurrentUser } from '../../entities/auth';
+import { guestSandboxStore } from '../../entities/sandbox';
+import { useOptionalToast } from '../../shared/ui';
 
 export const GUEST_SANDBOX_RESET_EVENT = 'my-space:guest-sandbox-reset';
 
 export const GuestNoticeBar: React.FC = () => {
   const { t } = useTranslation();
   const { isGuest } = useCurrentUser();
+  const toast = useOptionalToast();
   const location = useLocation();
   const [resetDone, setResetDone] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -26,7 +29,12 @@ export const GuestNoticeBar: React.FC = () => {
   }
 
   const handleResetSandbox = () => {
+    guestSandboxStore.resetToInitialSeed();
     window.dispatchEvent(new CustomEvent(GUEST_SANDBOX_RESET_EVENT));
+    toast?.showToast({
+      message: t('guest.resetSuccess'),
+      variant: 'success',
+    });
     setResetDone(true);
     if (timerRef.current) {
       clearTimeout(timerRef.current);

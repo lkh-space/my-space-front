@@ -4,9 +4,11 @@ import {
   isGuestUser,
   isAdminUser,
   isLocalAdminUser,
+  isOwnerUser,
 } from '../model/types';
 
 export interface UseCurrentUserReturn extends AuthContextValue {
+  isOwner: boolean;
   isGuest: boolean;
   isAdmin: boolean;
   isLocalAdmin: boolean;
@@ -21,6 +23,7 @@ export function useCurrentUser(): UseCurrentUserReturn {
 
   return {
     ...auth,
+    isOwner: isOwnerUser(user),
     isLocalAdmin: isLocalAdminUser(user),
     isGuest: isGuestUser(user),
     isAdmin: isAdminUser(user),

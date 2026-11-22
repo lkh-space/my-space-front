@@ -34,7 +34,7 @@
       "name": "단가 비교 계산기",
       "short_name": "단가 비교",
       "description": "오프라인에서도 바로 쓰는 용량·수량별 단가 비교",
-      "url": "/tools/calc/unit-price",
+      "url": "/tools/calculator/unit-price",
       "icons": [{ "src": "/icons/app-icon.svg", "sizes": "any" }]
     },
     {

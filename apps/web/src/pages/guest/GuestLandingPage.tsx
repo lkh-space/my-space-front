@@ -2,6 +2,8 @@ import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../shared/i18n';
+import { useCurrentUser } from '../../entities/auth';
+import { useGuestSandbox } from '../../entities/sandbox';
 import './guest-landing.css';
 
 function getSafeRedirectTarget(rawRedirect: string | null): string {
@@ -17,8 +19,64 @@ function getSafeRedirectTarget(rawRedirect: string | null): string {
 
 export const GuestLandingPage: React.FC = () => {
   const { t } = useTranslation();
+  const { user, isLoading, redirectToLogin } = useCurrentUser();
+  const sandbox = useGuestSandbox();
   const [searchParams] = useSearchParams();
   const redirectTarget = getSafeRedirectTarget(searchParams.get('redirect'));
+
+  if (isLoading) {
+    return (
+      <div className="guest-landing-shell">
+        <main
+          className="guest-landing-card"
+          role="status"
+          aria-label="인증 상태 확인 중"
+        >
+          <p className="guest-landing-subtitle">인증 상태를 확인하는 중입니다...</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="guest-landing-shell">
+        <main className="guest-landing-card" aria-labelledby="guest-auth-title">
+          <div className="guest-landing-badge is-locked">
+            <span className="material-symbols-outlined" aria-hidden="true">
+              lock
+            </span>
+            <span>SCR-090 · 인증 확인 필요</span>
+          </div>
+
+          <h1 id="guest-auth-title" className="guest-landing-title">
+            인증이 필요합니다
+          </h1>
+
+          <p className="guest-landing-subtitle">
+            외부 방문자 체험 모드도 Authelia 테스트 계정 로그인을 거쳐야 이용할
+            수 있습니다. 미인증 상태에서는 체험 모드로 자동 전환되지 않습니다.
+          </p>
+
+          <div className="guest-landing-actions">
+            <button
+              type="button"
+              className="guest-landing-primary-btn"
+              onClick={redirectToLogin}
+            >
+              <span>Authelia 로그인으로 이동</span>
+              <span className="material-symbols-outlined" aria-hidden="true">
+                login
+              </span>
+            </button>
+            <Link to="/tools" className="guest-landing-secondary-btn">
+              <span>로컬 도구 바로가기</span>
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="guest-landing-shell">
@@ -35,6 +93,14 @@ export const GuestLandingPage: React.FC = () => {
         </h1>
 
         <p className="guest-landing-subtitle">{t('guest.landingSubtitle')}</p>
+
+        <div className="guest-sandbox-summary" aria-label="인메모리 샘플 현황">
+          <span>샘플 노트 {sandbox.notes.length}건</span>
+          <span aria-hidden="true">·</span>
+          <span>피드 {sandbox.feedItems.length}건</span>
+          <span aria-hidden="true">·</span>
+          <span>일정 {sandbox.schedules.length}건</span>
+        </div>
 
         <ul className="guest-landing-rules">
           <li className="guest-rule-item">

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import '../shared/i18n';
 import { AuthProvider, CurrentUser } from '../entities/auth';
 import { ToastProvider } from '../shared/ui';
+import { AuthFeedbackLayer, PersonalSpaceGuard } from '../widgets/auth';
 import { ShellLayout } from '../widgets/layout';
 
 const DashboardPage = lazy(() => import('../pages/dashboard/DashboardPage'));
@@ -96,7 +97,11 @@ function withSuspense(node: React.ReactNode): React.ReactElement {
   return <Suspense fallback={<PageLoadingFallback />}>{node}</Suspense>;
 }
 
-const TrailingSlashRedirect: React.FC<{ children: React.ReactElement }> = ({
+function withPersonalGuard(node: React.ReactNode): React.ReactElement {
+  return <PersonalSpaceGuard>{withSuspense(node)}</PersonalSpaceGuard>;
+}
+
+const TrailingSlashRedirect: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const location = useLocation();
@@ -121,7 +126,8 @@ export function App({ initialUser }: AppProps = {}) {
     <AuthProvider initialUser={initialUser}>
       <ToastProvider>
         <TrailingSlashRedirect>
-        <Routes>
+          <AuthFeedbackLayer />
+          <Routes>
           {/* SCR-090: 외부 방문자 체험 안내 단독 셸 */}
           <Route
             path="/guest"
@@ -136,7 +142,7 @@ export function App({ initialUser }: AppProps = {}) {
             {/* SCR-002: 알림함 */}
             <Route
               path="notifications"
-              element={withSuspense(
+              element={withPersonalGuard(
                 <PlaceholderPage
                   screenId="SCR-002"
                   title="알림함"
@@ -149,11 +155,11 @@ export function App({ initialUser }: AppProps = {}) {
             {/* 공간 영역 (/spaces/*) */}
             <Route
               path="spaces/notes/*"
-              element={withSuspense(<MarkdownDocsPage />)}
+              element={withPersonalGuard(<MarkdownDocsPage />)}
             />
             <Route
               path="spaces/feeds/*"
-              element={withSuspense(
+              element={withPersonalGuard(
                 <PlaceholderPage
                   screenId="SCR-020"
                   title="피드 리더"
@@ -164,7 +170,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="spaces/schedules/*"
-              element={withSuspense(
+              element={withPersonalGuard(
                 <PlaceholderPage
                   screenId="SCR-030"
                   title="일정·구독 관리"
@@ -175,7 +181,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="spaces/ai/*"
-              element={withSuspense(<AiWorkspacePage />)}
+              element={withPersonalGuard(<AiWorkspacePage />)}
             />
 
             {/* 도구 영역 (/tools, /tools/*) */}
@@ -277,9 +283,12 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="docs/*"
-              element={withSuspense(<MarkdownDocsPage />)}
+              element={withPersonalGuard(<MarkdownDocsPage />)}
             />
-            <Route path="ai/*" element={withSuspense(<AiWorkspacePage />)} />
+            <Route
+              path="ai/*"
+              element={withPersonalGuard(<AiWorkspacePage />)}
+            />
 
             {/* 404 Not Found */}
             <Route path="*" element={withSuspense(<NotFoundPage />)} />
