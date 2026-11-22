@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="my-space 앱 아이콘">
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="#2457D6" />
+  <rect x="116" y="132" width="124" height="124" rx="22" fill="#FFFFFF" fill-opacity="0.96" />
+  <rect x="272" y="132" width="124" height="124" rx="22" fill="#FFFFFF" fill-opacity="0.72" />
+  <rect x="116" y="288" width="124" height="92" rx="22" fill="#FFFFFF" fill-opacity="0.72" />
+  <rect x="272" y="288" width="124" height="92" rx="22" fill="#FFFFFF" fill-opacity="0.96" />
+</svg>

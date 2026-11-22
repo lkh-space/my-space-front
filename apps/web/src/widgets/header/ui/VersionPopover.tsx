@@ -84,7 +84,7 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
       {/* Popover Header */}
       <div className="version-popover-header">
         <div className="version-popover-title">
-          <span className="material-symbols-outlined" style={{ fontSize: '16px', color: 'var(--primary)' }}>
+          <span className="material-symbols-outlined" style={{ fontSize: '16px', color: 'var(--color-action-primary)' }}>
             dns
           </span>
           <span>System Version & Health</span>
@@ -226,7 +226,7 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
                 </div>
               ) : isError ? (
                 <div className="version-error-box">
-                  <span className="material-symbols-outlined" style={{ fontSize: '14px', color: 'var(--error)' }}>
+                  <span className="material-symbols-outlined" style={{ fontSize: '14px', color: 'var(--color-status-danger)' }}>
                     error
                   </span>
                   <span>{service.errorMessage || t('versionPopover.offlineDefault')}</span>

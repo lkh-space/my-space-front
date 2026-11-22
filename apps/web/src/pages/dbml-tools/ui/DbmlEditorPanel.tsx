@@ -219,8 +219,8 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
               <span>Parsing Warning</span>
             </span>
           )}
-          <span style={{ color: 'var(--outline-variant)' }}>|</span>
-          <span style={{ color: 'var(--on-surface-variant)', fontSize: '11px' }}>
+          <span style={{ color: 'var(--color-border-subtle)' }}>|</span>
+          <span style={{ color: 'var(--color-text-secondary)', fontSize: '11px' }}>
             {!parsedSchema.isValid && parsedSchema.errorMessage
               ? parsedSchema.errorMessage
               : isNosqlMode

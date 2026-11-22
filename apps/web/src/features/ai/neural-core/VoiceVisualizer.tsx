@@ -29,16 +29,16 @@ export const VoiceVisualizer: React.FC<VoiceVisualizerProps> = ({
 
   // 10개 사운드바의 개별 설정 (색상 및 딜레이)
   const soundBars = [
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.1s', baseHeight: 18 },
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.4s', baseHeight: 26 },
-    { color: 'var(--color-tertiary, #ffb95f)', delay: '0.2s', baseHeight: 12 },
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.6s', baseHeight: 22 },
-    { color: 'var(--color-secondary, #4edea3)', delay: '0.3s', baseHeight: 16 },
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.5s', baseHeight: 28 },
-    { color: 'var(--color-tertiary, #ffb95f)', delay: '0.15s', baseHeight: 20 },
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.35s', baseHeight: 14 },
-    { color: 'var(--color-primary, #adc6ff)', delay: '0.7s', baseHeight: 24 },
-    { color: 'var(--color-secondary, #4edea3)', delay: '0.25s', baseHeight: 10 },
+    { color: 'var(--color-action-primary)', delay: '0.1s', baseHeight: 18 },
+    { color: 'var(--color-action-primary)', delay: '0.4s', baseHeight: 26 },
+    { color: 'var(--color-status-warning)', delay: '0.2s', baseHeight: 12 },
+    { color: 'var(--color-action-primary)', delay: '0.6s', baseHeight: 22 },
+    { color: 'var(--color-status-success)', delay: '0.3s', baseHeight: 16 },
+    { color: 'var(--color-action-primary)', delay: '0.5s', baseHeight: 28 },
+    { color: 'var(--color-status-warning)', delay: '0.15s', baseHeight: 20 },
+    { color: 'var(--color-action-primary)', delay: '0.35s', baseHeight: 14 },
+    { color: 'var(--color-action-primary)', delay: '0.7s', baseHeight: 24 },
+    { color: 'var(--color-status-success)', delay: '0.25s', baseHeight: 10 },
   ];
 
   return (

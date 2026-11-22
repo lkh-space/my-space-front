@@ -235,7 +235,7 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
             onClick={handleResetView}
             className="dbml-icon-btn"
             title="Reset / Fit View"
-            style={{ border: '1px solid var(--outline-variant)', borderRadius: 'var(--radius-sm)' }}
+            style={{ border: '1px solid var(--color-border-subtle)', borderRadius: '4px' }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>fit_screen</span>
           </button>
@@ -285,7 +285,7 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
 
         {/* Legend Overlay (Bottom Right) */}
         <div className="erd-legend-box">
-          <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>Legend:</span>
+          <span style={{ color: 'var(--color-text-secondary)', fontSize: '10px' }}>Legend:</span>
           <div className="erd-legend-item">
             <span className="erd-legend-dot amber" />
             <span>PK</span>
@@ -372,7 +372,7 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
         <div>
           <span>
             Objects:{' '}
-            <span style={{ color: 'var(--on-surface)' }}>
+            <span style={{ color: 'var(--color-text-primary)' }}>
               {effectiveTables.length} Tables, {totalColumns} Columns, {effectiveConnectors.length} Connectors
             </span>
           </span>
@@ -382,7 +382,7 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
             href="https://dbml.dbdocs.io/docs"
             target="_blank"
             rel="noopener noreferrer"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--on-surface-variant)' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--color-text-secondary)' }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: '13px' }}>help_outline</span>
             <span>DBML Syntax Help</span>

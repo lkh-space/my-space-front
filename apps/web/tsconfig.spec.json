@@ -17,6 +17,7 @@
   "include": [
     "vite.config.ts",
     "vite.config.mts",
+    "vite-plugin-pwa.ts",
     "vite-plugin-version.ts",
     "src/shared/utils/version.ts",
     "vitest.config.ts",

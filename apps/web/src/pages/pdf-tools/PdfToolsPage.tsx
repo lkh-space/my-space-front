@@ -9,6 +9,12 @@ import { PdfDropzone } from './components/PdfDropzone';
 import { PdfFileList } from './components/PdfFileList';
 import { PdfOperationConfig } from './components/PdfOperationConfig';
 import { PdfExecutionSummary } from './components/PdfExecutionSummary';
+import {
+  PDF_MAX_FILE_COUNT,
+  PDF_MAX_SINGLE_FILE_BYTES,
+  PDF_MAX_TOTAL_BYTES,
+} from './pdfExecutionPolicy';
+import { useOnlineStatus } from '../../shared/ui';
 import { addRecentTask } from '../../shared/utils/storage';
 import {
   inspectPdf,
@@ -20,9 +26,6 @@ import {
   ApiError,
 } from '../../shared/api';
 import './pdf-tools.css';
-
-const MAX_SINGLE_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-const MAX_TOTAL_FILES_SIZE = 100 * 1024 * 1024; // 100MB
 
 interface BannerAlert {
   type: 'success' | 'error';
@@ -72,6 +75,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   initialMode = 'merge',
 }) => {
   const { t } = useTranslation();
+  const isOnline = useOnlineStatus();
   const [mode, setMode] = useState<PdfOperationMode>(initialMode);
   const [files, setFiles] = useState<SelectedPdfFile[]>([]);
 
@@ -145,7 +149,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
           continue;
         }
 
-        if (file.size > MAX_SINGLE_FILE_SIZE) {
+        if (file.size > PDF_MAX_SINGLE_FILE_BYTES) {
           setAlert({
             type: 'error',
             message: t('pdfTools.alerts.singleSizeExceeded', {
@@ -155,7 +159,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
           continue;
         }
 
-        if (currentTotalSize + file.size > MAX_TOTAL_FILES_SIZE) {
+        if (currentTotalSize + file.size > PDF_MAX_TOTAL_BYTES) {
           setAlert({
             type: 'error',
             message: t('pdfTools.alerts.totalSizeExceeded'),
@@ -178,7 +182,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
       if (validFiles.length === 0) return;
 
       if (mode === 'merge') {
-        const remainingSlots = Math.max(0, 20 - files.length);
+        const remainingSlots = Math.max(0, PDF_MAX_FILE_COUNT - files.length);
         const acceptedNewFiles = validFiles.slice(0, remainingSlots);
         if (acceptedNewFiles.length === 0) return;
 
@@ -261,6 +265,15 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   // 작업 실행 핸들러 (실제 백엔드 API 통신 및 브라우저 다운로드)
   const handleExecute = useCallback(async () => {
     setAlert(null);
+
+    if (!isOnline) {
+      setAlert({
+        type: 'error',
+        message:
+          '오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다. 네트워크 연결 후 다시 시도해 주세요.',
+      });
+      return;
+    }
 
     // 1. 모드별 사전 유효성 검사
     if (files.length === 0) {
@@ -372,7 +385,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     } finally {
       setIsProcessing(false);
     }
-  }, [files, mode, splitRangeInput, unlockPassword, t]);
+  }, [files, mode, splitRangeInput, unlockPassword, isOnline, t]);
 
   return (
     <div className="pdf-tools-page">
@@ -432,6 +445,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
             files={files}
             splitRangeInput={splitRangeInput}
             isProcessing={isProcessing}
+            isOnline={isOnline}
             onExecute={handleExecute}
             onReset={handleReset}
           />

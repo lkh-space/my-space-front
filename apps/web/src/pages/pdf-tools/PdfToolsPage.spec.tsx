@@ -535,6 +535,83 @@ describe('PdfToolsPage', () => {
       });
     });
   });
+
+  describe('ADR-0009 실행 경로 안내 및 오프라인 차단', () => {
+    it('암호화 파일·20MB 초과·암호 해제 모드일 때 서버 위임 (qpdf) 경로 배지를 표시한다', async () => {
+      vi.spyOn(api, 'inspectPdf').mockResolvedValueOnce({
+        isEncrypted: true,
+        pageCount: 4,
+      });
+
+      const { container } = render(<PdfToolsPage />);
+      expect(screen.getByText('표준 PDF (20MB 이하)')).toBeTruthy();
+
+      const fileInput = container.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      const encryptedFile = new File(['%PDF-1.4'], 'encrypted.pdf', {
+        type: 'application/pdf',
+      });
+      fireEvent.change(fileInput, { target: { files: [encryptedFile] } });
+
+      await waitFor(() => {
+        expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /암호 해제/ }));
+      expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
+    });
+
+    it('오프라인 상태에서는 안내 메시지를 표시하고 작업 실행 버튼을 비활성화한다', async () => {
+      const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(
+        window.navigator,
+        'onLine',
+      );
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        get: () => false,
+      });
+
+      try {
+        const { container } = render(<PdfToolsPage />);
+        window.dispatchEvent(new Event('offline'));
+
+        const fileInput = container.querySelector(
+          'input[type="file"]',
+        ) as HTMLInputElement;
+        const file1 = new File(['%PDF-1.4'], 'a.pdf', {
+          type: 'application/pdf',
+        });
+        const file2 = new File(['%PDF-1.4'], 'b.pdf', {
+          type: 'application/pdf',
+        });
+        fireEvent.change(fileInput, { target: { files: [file1, file2] } });
+
+        await waitFor(() => {
+          expect(
+            screen.getByText(/오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다/),
+          ).toBeTruthy();
+        });
+
+        const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
+        expect(executeBtn.hasAttribute('disabled')).toBe(true);
+      } finally {
+        if (originalOnLineDescriptor) {
+          Object.defineProperty(
+            window.navigator,
+            'onLine',
+            originalOnLineDescriptor,
+          );
+        } else {
+          Object.defineProperty(window.navigator, 'onLine', {
+            configurable: true,
+            get: () => true,
+          });
+        }
+        window.dispatchEvent(new Event('online'));
+      }
+    });
+  });
 });
 
 

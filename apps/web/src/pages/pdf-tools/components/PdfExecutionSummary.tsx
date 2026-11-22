@@ -2,12 +2,14 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
 import { PdfOperationMode, PDF_OPERATION_METAS, SelectedPdfFile } from '../types';
+import { evaluatePdfExecutionRoute } from '../pdfExecutionPolicy';
 
 interface PdfExecutionSummaryProps {
   mode: PdfOperationMode;
   files: SelectedPdfFile[];
   splitRangeInput: string;
   isProcessing: boolean;
+  isOnline?: boolean;
   onExecute: () => void;
   onReset: () => void;
 }
@@ -24,12 +26,14 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
   files,
   splitRangeInput,
   isProcessing,
+  isOnline = true,
   onExecute,
   onReset,
 }) => {
   const { t } = useTranslation();
   const meta = PDF_OPERATION_METAS[mode];
   const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
+  const routeInfo = evaluatePdfExecutionRoute(mode, files);
 
   // 실행 유효성 검증
   let canExecute = false;
@@ -97,6 +101,15 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
           <span className="val">{formatBytes(totalBytes)}</span>
         </div>
 
+        <div className="pdf-summary-row">
+          <span className="label">처리 경로</span>
+          <span className={`pdf-route-badge ${routeInfo.badgeTone}`}>
+            {routeInfo.badgeLabel}
+          </span>
+        </div>
+
+        <p className="pdf-route-reason">{routeInfo.reason}</p>
+
         <div className="pdf-summary-divider" />
 
         {/* 로컬 격리 보안 안내 박스 */}
@@ -110,8 +123,18 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
           </p>
         </div>
 
+        {!isOnline && (
+          <p role="status" className="pdf-offline-warning">
+            오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다. 네트워크
+            연결 후 다시 시도해 주세요.
+          </p>
+        )}
+
         {validationMessage && !canExecute && (
-          <p className="pdf-input-hint" style={{ color: 'var(--text-muted)' }}>
+          <p
+            className="pdf-input-hint"
+            style={{ color: 'var(--color-text-secondary)' }}
+          >
             * {validationMessage}
           </p>
         )}
@@ -131,7 +154,7 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
             type="button"
             className="pdf-execute-btn"
             onClick={onExecute}
-            disabled={!canExecute || isProcessing}
+            disabled={!canExecute || isProcessing || !isOnline}
           >
             <span className="material-symbols-outlined">
               {isProcessing ? 'progress_activity' : 'play_arrow'}

@@ -23,11 +23,11 @@ const Button: React.FC<ButtonProps> = ({
     alignItems: 'center',
     justifyContent: 'center',
     gap: '6px',
-    borderRadius: 'var(--radius-md)',
+    borderRadius: 'var(--radius-control)',
     fontFamily: 'var(--font-sans)',
     fontWeight: 500,
     cursor: disabled ? 'not-allowed' : 'pointer',
-    opacity: disabled ? 0.4 : 1,
+    opacity: disabled ? 0.45 : 1,
     transition: 'all 0.15s ease',
     padding: size === 'compact' ? '4px 10px' : '6px 14px',
     fontSize: size === 'compact' ? '12px' : '13px',
@@ -36,18 +36,18 @@ const Button: React.FC<ButtonProps> = ({
 
   const variantStyles: Record<string, React.CSSProperties> = {
     primary: {
-      backgroundColor: 'var(--on-surface)',
-      color: 'var(--surface-container-lowest)',
+      backgroundColor: 'var(--color-action-primary)',
+      color: 'var(--color-action-on-primary)',
       border: 'none',
     },
     outline: {
-      backgroundColor: 'transparent',
-      color: 'var(--on-surface)',
-      border: '1px solid var(--outline-variant)',
+      backgroundColor: 'var(--color-surface-panel)',
+      color: 'var(--color-text-primary)',
+      border: '1px solid var(--color-border-control)',
     },
     ghost: {
       backgroundColor: 'transparent',
-      color: 'var(--on-surface-variant)',
+      color: 'var(--color-text-secondary)',
       border: 'none',
     },
   };

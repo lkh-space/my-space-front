@@ -36,7 +36,7 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
             <div className="pdf-file-meta-row">
               <span>{formatFileSize(file.size)}</span>
               {file.isInspecting && (
-                <span style={{ color: 'var(--on-surface-variant)' }}>
+                <span style={{ color: 'var(--color-text-secondary)' }}>
                   {t('pdfTools.fileList.inspecting')}
                 </span>
               )}
@@ -48,7 +48,7 @@ export const PdfFileCard: React.FC<PdfFileCardProps> = ({
                 </span>
               )}
               {!file.isInspecting && file.isEncrypted && (
-                <span style={{ color: 'var(--tertiary)' }}>
+                <span style={{ color: 'var(--color-status-warning)' }}>
                   {t('pdfTools.fileList.encrypted')}
                 </span>
               )}

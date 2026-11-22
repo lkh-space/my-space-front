@@ -23,16 +23,16 @@ export const TableCard: React.FC<TableCardProps> = React.memo(({
   };
 
   const getFieldIcon = (field: ColumnField) => {
-    if (field.pk) return { icon: 'key', color: 'var(--tertiary)' };
-    if (field.ref) return { icon: 'link', color: 'var(--secondary)' };
-    if (field.unique) return { icon: 'fingerprint', color: 'var(--primary)' };
+    if (field.pk) return { icon: 'key', color: 'var(--color-status-warning)' };
+    if (field.ref) return { icon: 'link', color: 'var(--color-status-success)' };
+    if (field.unique) return { icon: 'fingerprint', color: 'var(--color-action-primary)' };
     if (field.name.includes('date') || field.name.includes('at')) {
-      return { icon: 'schedule', color: 'var(--text-muted)' };
+      return { icon: 'schedule', color: 'var(--color-text-secondary)' };
     }
     if (field.type === 'bool' || field.type === 'boolean') {
-      return { icon: 'check_box', color: 'var(--text-muted)' };
+      return { icon: 'check_box', color: 'var(--color-text-secondary)' };
     }
-    return { icon: 'notes', color: 'var(--text-muted)' };
+    return { icon: 'notes', color: 'var(--color-text-secondary)' };
   };
 
   return (

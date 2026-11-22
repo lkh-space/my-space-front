@@ -49,7 +49,7 @@ export const ExportImageModal: React.FC<ExportImageModalProps> = ({
         {/* Modal Header */}
         <div className="dbml-modal-header">
           <div className="dbml-modal-title-group">
-            <span className="material-symbols-outlined" style={{ color: 'var(--primary)', fontSize: '20px' }}>
+            <span className="material-symbols-outlined" style={{ color: 'var(--color-action-primary)', fontSize: '20px' }}>
               image
             </span>
             <h3 id="export-image-modal-title" className="dbml-modal-title">

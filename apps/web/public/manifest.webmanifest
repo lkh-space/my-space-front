@@ -1,0 +1,48 @@
+{
+  "name": "my-space | 개인 생산성 공간",
+  "short_name": "my-space",
+  "description": "개인 생산성 공간과 로컬 우선 브라우저 유틸리티 워크스페이스",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#2457D6",
+  "icons": [
+    {
+      "src": "/icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "도구 목록",
+      "short_name": "도구",
+      "description": "전체 로컬·하이브리드 브라우저 도구 모음 열기",
+      "url": "/tools",
+      "icons": [{ "src": "/icons/app-icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "단가 비교 계산기",
+      "short_name": "단가 비교",
+      "description": "오프라인에서도 바로 쓰는 용량·수량별 단가 비교",
+      "url": "/tools/calc/unit-price",
+      "icons": [{ "src": "/icons/app-icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Cron 해석·생성",
+      "short_name": "Cron 도구",
+      "description": "cron 표현식 자연어 해석 및 주기 생성기",
+      "url": "/tools/development/cron",
+      "icons": [{ "src": "/icons/app-icon.svg", "sizes": "any" }]
+    }
+  ]
+}

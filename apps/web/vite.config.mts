@@ -1,6 +1,7 @@
 /// <reference types='vitest' />
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
+import { pwaOfflinePlugin } from './vite-plugin-pwa';
 import { versionPlugin } from './vite-plugin-version';
 
 export default defineConfig(({ mode }) => {
@@ -48,7 +49,7 @@ export default defineConfig(({ mode }) => {
     port: 4300,
     host: 'localhost',
   },
-  plugins: [react(), versionPlugin()],
+  plugins: [react(), versionPlugin(), pwaOfflinePlugin()],
   // Uncomment this if you are using workers.
   // worker: {
   //  plugins: [],

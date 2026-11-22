@@ -75,7 +75,7 @@ const TreeNodeItem: React.FC<TreeNodeItemProps> = ({
 
           <span
             className="material-symbols-outlined text-[15px]"
-            style={{ color: isSelected ? 'var(--primary, #adc6ff)' : level === 0 ? 'var(--tertiary, #ffb95f)' : 'var(--primary, #adc6ff)' }}
+            style={{ color: isSelected ? 'var(--color-action-primary)' : level === 0 ? 'var(--color-status-warning)' : 'var(--color-action-primary)' }}
           >
             {isExpanded && hasChildren ? 'folder_open' : 'folder'}
           </span>

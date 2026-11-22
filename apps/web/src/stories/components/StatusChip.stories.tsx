@@ -14,28 +14,28 @@ const StatusChip: React.FC<StatusChipProps> = ({
 }) => {
   const statusColors: Record<string, { text: string; bg: string; dot: string; border: string }> = {
     active: {
-      text: 'var(--secondary)',
-      bg: 'var(--surface-container-lowest)',
-      dot: 'var(--secondary)',
-      border: 'rgba(78, 222, 163, 0.3)',
+      text: 'var(--color-status-success)',
+      bg: 'var(--color-status-success-bg)',
+      dot: 'var(--color-status-success)',
+      border: 'var(--color-status-success)',
     },
     warning: {
-      text: 'var(--tertiary)',
-      bg: 'var(--surface-container-lowest)',
-      dot: 'var(--tertiary)',
-      border: 'rgba(255, 185, 95, 0.3)',
+      text: 'var(--color-status-warning)',
+      bg: 'var(--color-status-warning-bg)',
+      dot: 'var(--color-status-warning)',
+      border: 'var(--color-status-warning)',
     },
     error: {
-      text: 'var(--error)',
-      bg: 'var(--surface-container-lowest)',
-      dot: 'var(--error)',
-      border: 'rgba(255, 180, 171, 0.3)',
+      text: 'var(--color-status-danger)',
+      bg: 'var(--color-status-danger-bg)',
+      dot: 'var(--color-status-danger)',
+      border: 'var(--color-status-danger)',
     },
     idle: {
-      text: 'var(--text-muted)',
-      bg: 'var(--surface-container-lowest)',
-      dot: 'var(--text-muted)',
-      border: 'var(--outline-variant)',
+      text: 'var(--color-text-secondary)',
+      bg: 'var(--color-surface-subtle)',
+      dot: 'var(--color-text-secondary)',
+      border: 'var(--color-border-subtle)',
     },
   };
 
@@ -56,7 +56,7 @@ const StatusChip: React.FC<StatusChipProps> = ({
         alignItems: 'center',
         gap: '6px',
         padding: '3px 8px',
-        borderRadius: 'var(--radius-sm)',
+        borderRadius: 'var(--radius-full)',
         fontFamily: 'var(--font-mono)',
         fontSize: '11px',
         fontWeight: 500,

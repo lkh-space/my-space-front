@@ -147,7 +147,7 @@ export const ImportSchemaModal: React.FC<ImportSchemaModalProps> = ({
         {/* Modal Header */}
         <div className="dbml-modal-header">
           <div className="dbml-modal-title">
-            <span className="material-symbols-outlined" style={{ color: 'var(--primary)', fontSize: '20px' }}>
+            <span className="material-symbols-outlined" style={{ color: 'var(--color-action-primary)', fontSize: '20px' }}>
               file_upload
             </span>
             <span id="import-modal-title">스키마 가져오기 (DBML / SQL)</span>

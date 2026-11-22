@@ -5,7 +5,7 @@
 .dashboard-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-5);
 }
 
 /* --------------------------------------------------------------------------
@@ -16,20 +16,20 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--space-md);
+  gap: var(--space-3);
 }
 
 .workspace-title-group h1 {
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
   line-height: 1.25;
 }
 
 .workspace-title-group p {
   font-size: 13px;
-  color: var(--on-surface-variant);
+  color: var(--color-text-secondary);
   margin-top: 4px;
 }
 
@@ -38,25 +38,24 @@
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background-color: var(--surface-container);
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-lg);
+  background-color: var(--color-surface-hover);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
   font-size: 12px;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
 }
 
 .isolation-status-chip .status-dot {
   width: 8px;
   height: 8px;
   border-radius: var(--radius-full);
-  background-color: var(--secondary);
-  box-shadow: 0 0 8px rgba(78, 222, 163, 0.4);
+  background-color: var(--color-status-success);
 }
 
 .isolation-status-chip .status-code {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--secondary);
+  color: var(--color-status-success);
 }
 
 /* --------------------------------------------------------------------------
@@ -65,16 +64,16 @@
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-md);
+  gap: var(--space-3);
 }
 
 .utility-card {
   display: flex;
   flex-direction: column;
-  background-color: var(--surface-container-low);
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-xl);
-  padding: var(--space-lg);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  padding: var(--space-4);
   text-decoration: none;
   transition: all 0.15s ease;
   position: relative;
@@ -82,8 +81,8 @@
 }
 
 .utility-card:hover {
-  border-color: var(--outline);
-  background-color: var(--surface-container);
+  border-color: var(--color-border-control);
+  background-color: var(--color-surface-hover);
   transform: translateY(-2px);
 }
 
@@ -91,18 +90,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--space-3);
 }
 
 .utility-icon-box {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-control);
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--surface-container-highest);
-  border: 1px solid var(--outline-variant);
+  background-color: var(--color-surface-active);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .utility-icon-box .material-symbols-outlined {
@@ -125,25 +124,25 @@
   font-family: var(--font-mono);
   font-size: 10px;
   padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-container-lowest);
-  border: 1px solid var(--outline-variant);
-  color: var(--text-muted);
+  border-radius: 4px;
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
 
 .utility-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
   margin-bottom: 6px;
 }
 
 .utility-desc {
   font-size: 12px;
-  color: var(--on-surface-variant);
+  color: var(--color-text-secondary);
   line-height: 1.5;
   flex: 1;
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-4);
 }
 
 .utility-footer {
@@ -151,16 +150,16 @@
   align-items: center;
   justify-content: space-between;
   font-size: 11px;
-  color: var(--text-muted);
-  border-top: 1px solid var(--outline-variant);
-  padding-top: var(--space-sm);
+  color: var(--color-text-secondary);
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--space-2);
 }
 
 .utility-action-link {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--primary);
+  color: var(--color-action-primary);
   font-weight: 500;
 }
 
@@ -174,22 +173,22 @@
 .split-monitoring-section {
   display: grid;
   grid-template-columns: 7fr 5fr;
-  gap: var(--space-lg);
+  gap: var(--space-4);
 }
 
 .monitoring-card {
-  background-color: var(--surface-container-low);
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-xl);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .monitoring-card-header {
-  padding: var(--space-md) var(--space-lg);
-  border-bottom: 1px solid var(--outline-variant);
-  background-color: var(--surface-container);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface-hover);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -198,7 +197,7 @@
 .monitoring-card-header h2 {
   font-size: 14px;
   font-weight: 600;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -206,13 +205,13 @@
 
 .monitoring-card-header h2 .material-symbols-outlined {
   font-size: 18px;
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
 }
 
 .runtime-status-tag {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--secondary);
+  color: var(--color-status-success);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -228,9 +227,9 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
   padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   transition: all 0.12s ease;
 }
 
@@ -239,8 +238,8 @@
 }
 
 .header-action-btn:hover {
-  background-color: var(--surface-container-highest);
-  color: var(--error);
+  background-color: var(--color-surface-active);
+  color: var(--color-status-danger);
 }
 
 /* Recent Tasks List */
@@ -250,12 +249,12 @@
 }
 
 .task-item {
-  padding: var(--space-md) var(--space-lg);
-  border-bottom: 1px solid var(--outline-variant);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-md);
+  gap: var(--space-3);
   transition: background-color 0.1s ease;
 }
 
@@ -264,13 +263,13 @@
 }
 
 .task-item:hover {
-  background-color: var(--surface-container);
+  background-color: var(--color-surface-hover);
 }
 
 .task-main {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -279,10 +278,10 @@
   font-size: 10px;
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-container-lowest);
-  border: 1px solid var(--outline-variant);
-  color: var(--text-muted);
+  border-radius: 4px;
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
 }
 
 .task-type-badge.pdf {
@@ -306,7 +305,7 @@
 .task-title {
   font-size: 13px;
   font-weight: 500;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -314,7 +313,7 @@
 
 .task-detail {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
   margin-top: 2px;
 }
 
@@ -330,19 +329,19 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  color: var(--secondary);
+  color: var(--color-status-success);
 }
 
 .task-timestamp {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
 }
 
 .empty-tasks-view {
-  padding: var(--space-2xl);
+  padding: var(--space-6);
   text-align: center;
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
   font-size: 13px;
   display: flex;
   flex-direction: column;
@@ -357,10 +356,10 @@
 
 /* Runtime Environment Card */
 .runtime-content {
-  padding: var(--space-lg);
+  padding: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  gap: var(--space-4);
 }
 
 .metric-group {
@@ -377,19 +376,19 @@
 }
 
 .metric-label {
-  color: var(--on-surface-variant);
+  color: var(--color-text-secondary);
 }
 
 .metric-value {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--on-surface);
+  color: var(--color-text-primary);
 }
 
 .progress-track {
   width: 100%;
   height: 6px;
-  background-color: var(--surface-container-highest);
+  background-color: var(--color-surface-active);
   border-radius: var(--radius-full);
   overflow: hidden;
 }
@@ -397,19 +396,19 @@
 .progress-fill {
   height: 100%;
   border-radius: var(--radius-full);
-  background-color: var(--primary);
+  background-color: var(--color-action-primary);
   transition: width 0.3s ease;
 }
 
 .progress-fill.secondary {
-  background-color: var(--secondary);
+  background-color: var(--color-status-success);
 }
 
 .runtime-security-box {
-  background-color: var(--surface-container-lowest);
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-lg);
-  padding: var(--space-md);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -423,16 +422,16 @@
 }
 
 .security-box-row .label {
-  color: var(--text-muted);
+  color: var(--color-text-secondary);
 }
 
 .security-box-row .val {
   font-family: var(--font-mono);
-  color: var(--on-surface-variant);
+  color: var(--color-text-secondary);
 }
 
 .security-box-row .val.green {
-  color: var(--secondary);
+  color: var(--color-status-success);
 }
 
 /* --------------------------------------------------------------------------
@@ -442,17 +441,17 @@
   /* 2-Column Bento Grid */
   .bento-grid {
     grid-template-columns: repeat(2, 1fr);
-    gap: var(--space-md);
+    gap: var(--space-3);
   }
 
   /* Single Column Monitoring Section */
   .split-monitoring-section {
     grid-template-columns: 1fr;
-    gap: var(--space-md);
+    gap: var(--space-3);
   }
 
   .dashboard-page {
-    gap: var(--space-lg);
+    gap: var(--space-4);
   }
 }
 
@@ -461,7 +460,7 @@
    -------------------------------------------------------------------------- */
 @media (max-width: 767px) {
   .dashboard-page {
-    gap: var(--space-md);
+    gap: var(--space-3);
   }
 
   /* Vertical Stack Workspace Header */
@@ -492,7 +491,7 @@
 
   .utility-card {
     padding: 12px 14px;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-control);
   }
 
   .utility-card-top {
@@ -502,7 +501,7 @@
   .utility-icon-box {
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-control);
   }
 
   .utility-title {

@@ -281,7 +281,7 @@
 .user-skeleton-text {
   width: 72px;
   height: 10px;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   background-color: var(--color-border-subtle);
 }
 
@@ -561,7 +561,7 @@
   color: var(--color-text-secondary);
   background-color: var(--color-surface-subtle);
   padding: 2px 6px;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   margin-left: 4px;
 }
 

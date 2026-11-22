@@ -68,7 +68,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
         {/* Modal Header */}
         <div className="dbml-modal-header">
           <div className="dbml-modal-title">
-            <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--primary)' }}>
+            <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--color-action-primary)' }}>
               database
             </span>
             <span>{customTitle ?? `Generated SQL DDL (${dialect.toUpperCase()})`}</span>
@@ -78,10 +78,10 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
                   fontSize: '10px',
                   fontFamily: 'var(--font-mono)',
                   padding: '2px 6px',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--surface-container-high)',
-                  color: 'var(--tertiary)',
-                  border: '1px solid var(--outline-variant)',
+                  borderRadius: '4px',
+                  backgroundColor: 'var(--color-surface-subtle)',
+                  color: 'var(--color-status-warning)',
+                  border: '1px solid var(--color-border-subtle)',
                 }}
               >
                 Local Engine
@@ -117,7 +117,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
 
         {/* Modal Footer */}
         <div className="dbml-modal-footer">
-          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--color-text-secondary)' }}>
             {sqlContent.split('\n').length} lines, {sqlContent.length} characters
           </span>
 

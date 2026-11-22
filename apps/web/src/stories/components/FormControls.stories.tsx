@@ -24,7 +24,7 @@ export const InputsAndShortcuts: StoryObj = {
           style={{
             display: 'block',
             fontSize: '12px',
-            color: 'var(--text-muted)',
+            color: 'var(--color-text-secondary)',
             marginBottom: '6px',
             fontFamily: 'var(--font-mono)',
           }}
@@ -37,11 +37,11 @@ export const InputsAndShortcuts: StoryObj = {
           style={{
             width: '100%',
             padding: '8px 12px',
-            backgroundColor: 'var(--surface-container-lowest)',
-            border: '1px solid var(--outline-variant)',
-            borderRadius: 'var(--radius-md)',
+            backgroundColor: 'var(--color-surface-panel)',
+            border: '1px solid var(--color-border-control)',
+            borderRadius: 'var(--radius-control)',
             fontSize: '13px',
-            color: 'var(--on-surface)',
+            color: 'var(--color-text-primary)',
             outline: 'none',
           }}
         />
@@ -53,7 +53,7 @@ export const InputsAndShortcuts: StoryObj = {
           style={{
             display: 'block',
             fontSize: '12px',
-            color: 'var(--error)',
+            color: 'var(--color-status-danger)',
             marginBottom: '6px',
             fontFamily: 'var(--font-mono)',
           }}
@@ -66,11 +66,11 @@ export const InputsAndShortcuts: StoryObj = {
           style={{
             width: '100%',
             padding: '8px 12px',
-            backgroundColor: 'var(--surface-container-lowest)',
-            border: '1px solid var(--error)',
-            borderRadius: 'var(--radius-md)',
+            backgroundColor: 'var(--color-status-danger-bg)',
+            border: '1px solid var(--color-status-danger)',
+            borderRadius: 'var(--radius-control)',
             fontSize: '13px',
-            color: 'var(--error)',
+            color: 'var(--color-status-danger)',
             outline: 'none',
           }}
         />
@@ -82,7 +82,7 @@ export const InputsAndShortcuts: StoryObj = {
           style={{
             display: 'block',
             fontSize: '12px',
-            color: 'var(--text-muted)',
+            color: 'var(--color-text-secondary)',
             marginBottom: '8px',
             fontFamily: 'var(--font-mono)',
           }}
@@ -95,13 +95,13 @@ export const InputsAndShortcuts: StoryObj = {
               key={key}
               style={{
                 padding: '2px 6px',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--surface-container-highest)',
-                border: '1px solid var(--outline-variant)',
+                borderRadius: '4px',
+                backgroundColor: 'var(--color-surface-subtle)',
+                border: '1px solid var(--color-border-subtle)',
                 fontFamily: 'var(--font-mono)',
                 fontSize: '11px',
                 fontWeight: 500,
-                color: 'var(--on-surface-variant)',
+                color: 'var(--color-text-secondary)',
               }}
             >
               {key}
@@ -120,15 +120,15 @@ export const DotGridCanvas: StoryObj = {
       style={{
         height: '140px',
         maxWidth: '600px',
-        border: '1px solid var(--outline-variant)',
-        borderRadius: 'var(--radius-lg)',
+        border: '1px solid var(--color-border-subtle)',
+        borderRadius: 'var(--radius-panel)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        color: 'var(--text-muted)',
+        color: 'var(--color-text-secondary)',
         fontSize: '12px',
         fontFamily: 'var(--font-mono)',
-        backgroundColor: 'var(--surface-container-lowest)',
+        backgroundColor: 'var(--color-surface-canvas)',
       }}
     >
       .bg-grid-dots (24px × 24px Canvas Grid Pattern)
@@ -144,17 +144,17 @@ export const MicroScrollbarPreview: StoryObj = {
         height: '120px',
         overflowY: 'scroll',
         padding: '12px',
-        backgroundColor: 'var(--surface-container-lowest)',
-        border: '1px solid var(--outline-variant)',
-        borderRadius: 'var(--radius-md)',
+        backgroundColor: 'var(--color-surface-panel)',
+        border: '1px solid var(--color-border-subtle)',
+        borderRadius: 'var(--radius-control)',
         fontSize: '12px',
         lineHeight: 1.6,
-        color: 'var(--on-surface-variant)',
+        color: 'var(--color-text-secondary)',
       }}
     >
       <div style={{ height: '300px' }}>
         <strong>6px Micro-Scrollbar 미리보기</strong>
-        <p>스크롤바 너비 6px, 트랙 --surface-container-lowest, 썸 #27272a, 호버 시 --outline-variant.</p>
+        <p>스크롤바 너비 6px, 썸 --color-border-subtle, 호버 시 --color-border-control.</p>
         <p>아래로 스크롤하여 커스텀 마이크로 스크롤바의 시각적 형태를 확인하세요.</p>
         <p style={{ marginTop: '40px' }}>... (스크롤 다운) ...</p>
         <p style={{ marginTop: '40px' }}>바닥에 도달했습니다.</p>

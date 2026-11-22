@@ -6,7 +6,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          'DESIGN.md 5절에 명시된 4px 배수 그리드 스페이싱 및 5단계 Border Radius 스케일입니다.',
+          'DESIGN.md v2 3.3~3.4절에 명시된 4px 서브그리드 8단계 간격 척도(`--space-1`~`--space-8`)와 4단계 모서리 반경 토큰입니다.',
       },
     },
   },
@@ -18,11 +18,12 @@ export const SpacingScale: StoryObj = {
   render: () => (
     <div
       style={{
-        backgroundColor: 'var(--surface-container)',
-        border: '1px solid var(--outline-variant)',
-        borderRadius: 'var(--radius-lg)',
+        backgroundColor: 'var(--color-surface-panel)',
+        border: '1px solid var(--color-border-subtle)',
+        borderRadius: 'var(--radius-panel)',
         padding: '20px',
-        maxWidth: '700px',
+        maxWidth: '760px',
+        boxShadow: 'var(--shadow-sm)',
       }}
     >
       <h3
@@ -30,12 +31,12 @@ export const SpacingScale: StoryObj = {
           fontFamily: 'var(--font-mono)',
           fontSize: '13px',
           fontWeight: 600,
-          color: 'var(--text-muted)',
+          color: 'var(--color-text-secondary)',
           textTransform: 'uppercase',
           marginBottom: '16px',
         }}
       >
-        4px Grid Multiples (Spacing Scale)
+        4px Subgrid (Spacing Scale)
       </h3>
       <div
         style={{
@@ -43,36 +44,56 @@ export const SpacingScale: StoryObj = {
           alignItems: 'flex-end',
           gap: '16px',
           padding: '16px',
-          backgroundColor: 'var(--surface-container-lowest)',
-          border: '1px solid var(--outline-variant)',
-          borderRadius: 'var(--radius-md)',
+          backgroundColor: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border-subtle)',
+          borderRadius: 'var(--radius-control)',
+          flexWrap: 'wrap',
         }}
       >
         {[
-          { name: '--space-xs', val: '4px' },
-          { name: '--space-sm', val: '8px' },
-          { name: '--space-md', val: '12px' },
-          { name: '--space-lg', val: '16px' },
-          { name: '--space-xl', val: '24px' },
-          { name: '--space-2xl', val: '32px' },
+          { name: '--space-1', val: '4px' },
+          { name: '--space-2', val: '8px' },
+          { name: '--space-3', val: '12px' },
+          { name: '--space-4', val: '16px' },
+          { name: '--space-5', val: '24px' },
+          { name: '--space-6', val: '32px' },
+          { name: '--space-7', val: '48px' },
+          { name: '--space-8', val: '64px' },
         ].map((s) => (
           <div
             key={s.name}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}
           >
             <div
               style={{
                 width: s.val,
                 height: s.val,
-                backgroundColor: 'var(--primary)',
-                borderRadius: 'var(--radius-sm)',
+                backgroundColor: 'var(--color-action-primary)',
+                borderRadius: '4px',
               }}
               title={`${s.name}: ${s.val}`}
             />
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--on-surface)' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '11px',
+                color: 'var(--color-text-primary)',
+              }}
+            >
               {s.val}
             </span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-muted)' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '10px',
+                color: 'var(--color-text-secondary)',
+              }}
+            >
               {s.name}
             </span>
           </div>
@@ -86,11 +107,12 @@ export const BorderRadiusScale: StoryObj = {
   render: () => (
     <div
       style={{
-        backgroundColor: 'var(--surface-container)',
-        border: '1px solid var(--outline-variant)',
-        borderRadius: 'var(--radius-lg)',
+        backgroundColor: 'var(--color-surface-panel)',
+        border: '1px solid var(--color-border-subtle)',
+        borderRadius: 'var(--radius-panel)',
         padding: '20px',
-        maxWidth: '700px',
+        maxWidth: '760px',
+        boxShadow: 'var(--shadow-sm)',
       }}
     >
       <h3
@@ -98,7 +120,7 @@ export const BorderRadiusScale: StoryObj = {
           fontFamily: 'var(--font-mono)',
           fontSize: '13px',
           fontWeight: 600,
-          color: 'var(--text-muted)',
+          color: 'var(--color-text-secondary)',
           textTransform: 'uppercase',
           marginBottom: '16px',
         }}
@@ -111,42 +133,52 @@ export const BorderRadiusScale: StoryObj = {
           alignItems: 'center',
           gap: '16px',
           padding: '16px',
-          backgroundColor: 'var(--surface-container-lowest)',
-          border: '1px solid var(--outline-variant)',
-          borderRadius: 'var(--radius-md)',
+          backgroundColor: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border-subtle)',
+          borderRadius: 'var(--radius-control)',
           flexWrap: 'wrap',
         }}
       >
         {[
-          { name: '--radius-sm', val: '2px', label: '2px' },
-          { name: '--radius-md', val: '4px', label: '4px' },
-          { name: '--radius-lg', val: '8px', label: '8px' },
-          { name: '--radius-xl', val: '12px', label: '12px' },
-          { name: '--radius-full', val: '9999px', label: 'Full' },
+          { name: '--radius-none', val: 'var(--radius-none)', label: '0px' },
+          { name: '--radius-control', val: 'var(--radius-control)', label: '8px' },
+          { name: '--radius-panel', val: 'var(--radius-panel)', label: '12px' },
+          { name: '--radius-full', val: 'var(--radius-full)', label: '9999px' },
         ].map((r) => (
           <div
             key={r.name}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}
           >
             <div
               style={{
-                width: '56px',
-                height: '56px',
+                width: '64px',
+                height: '64px',
                 borderRadius: r.val,
-                backgroundColor: 'var(--surface-container-highest)',
-                border: '1px solid var(--primary)',
+                backgroundColor: 'var(--color-surface-active)',
+                border: '1px solid var(--color-action-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontFamily: 'var(--font-mono)',
                 fontSize: '11px',
-                color: 'var(--primary)',
+                color: 'var(--color-action-primary)',
               }}
-              title={`${r.name}: ${r.val}`}
+              title={`${r.name}: ${r.label}`}
             >
               {r.label}
             </div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-muted)' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '10px',
+                color: 'var(--color-text-secondary)',
+              }}
+            >
               {r.name}
             </span>
           </div>

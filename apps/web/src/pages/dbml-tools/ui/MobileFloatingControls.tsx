@@ -54,14 +54,14 @@ export const MobileFloatingControls: React.FC<MobileFloatingControlsProps> = ({
           left: '12px',
           right: '12px',
           zIndex: 30,
-          backgroundColor: 'rgba(26, 27, 34, 0.95)',
+          backgroundColor: 'var(--color-surface-panel)',
           backdropFilter: 'blur(8px)',
-          border: '1px solid var(--outline-variant)',
+          border: '1px solid var(--color-border-subtle)',
           padding: '8px 12px',
-          borderRadius: 'var(--radius-lg)',
+          borderRadius: 'var(--radius-control)',
           alignItems: 'center',
           justifyContent: 'space-between',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+          boxShadow: 'var(--shadow-md)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -70,13 +70,13 @@ export const MobileFloatingControls: React.FC<MobileFloatingControlsProps> = ({
               width: '8px',
               height: '8px',
               borderRadius: 'var(--radius-full)',
-              backgroundColor: isValid ? 'var(--secondary)' : 'var(--tertiary)',
+              backgroundColor: isValid ? 'var(--color-status-success)' : 'var(--color-status-warning)',
             }}
           />
-          <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--on-surface)' }}>
+          <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--color-text-primary)' }}>
             {isValid ? 'Schema Valid' : 'Check Syntax'}
           </span>
-          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--color-text-secondary)' }}>
             ({tableCount} tables)
           </span>
         </div>
