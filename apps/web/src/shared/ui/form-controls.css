@@ -1,0 +1,261 @@
+/* ==========================================================================
+   Form Controls Styles (TextInput, Textarea, Checkbox · DSN-006-04)
+   ========================================================================== */
+
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.ui-field-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  margin-bottom: 6px;
+}
+
+.ui-input-box {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-control);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.ui-input-box:focus-within {
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 2px rgba(36, 87, 214, 0.2);
+}
+
+.ui-input-box.is-invalid {
+  border-color: var(--color-status-danger);
+}
+
+.ui-input-box.is-invalid:focus-within {
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.2);
+}
+
+.ui-input-box.is-disabled {
+  background-color: var(--color-surface-subtle);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.ui-input-element {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.ui-input-element::placeholder,
+.ui-textarea-element::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.ui-input-element.is-mono,
+.ui-textarea-element.is-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.ui-input-suffix {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin-left: var(--space-2);
+  flex-shrink: 0;
+}
+
+.ui-input-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: var(--space-1);
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ui-input-toggle-btn:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.ui-input-toggle-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+/* CLS 방지: 입력창 아래 4px 고정 간격 + 동일 높이 슬롯 */
+.ui-field-slot {
+  margin-top: var(--space-1);
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.ui-field-slot.is-error {
+  color: var(--color-status-danger);
+  font-weight: 500;
+}
+
+/* Textarea */
+.ui-textarea-element {
+  width: 100%;
+  min-height: 96px;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-control);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-primary);
+  resize: vertical;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ui-textarea-element:focus {
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 2px rgba(36, 87, 214, 0.2);
+}
+
+.ui-textarea-element.is-invalid {
+  border-color: var(--color-status-danger);
+}
+
+.ui-textarea-element.is-invalid:focus {
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.2);
+}
+
+.ui-textarea-element:disabled {
+  background-color: var(--color-surface-subtle);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.ui-textarea-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ui-textarea-counter {
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+/* Checkbox */
+.ui-checkbox-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ui-checkbox-wrapper.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-checkbox-control {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ui-checkbox-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+  z-index: 1;
+}
+
+.ui-checkbox-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background-color: var(--color-surface-panel);
+  border: 1.5px solid var(--color-border-control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-action-on-primary);
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ui-checkbox-native:checked + .ui-checkbox-box,
+.ui-checkbox-box.is-checked,
+.ui-checkbox-box.is-indeterminate {
+  background-color: var(--color-action-primary);
+  border-color: var(--color-action-primary);
+}
+
+.ui-checkbox-native:focus-visible + .ui-checkbox-box {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(36, 87, 214, 0.2);
+}
+
+.ui-checkbox-icon {
+  font-size: 15px !important;
+  font-weight: 700;
+}
+
+.ui-checkbox-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-checkbox-label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.ui-checkbox-desc {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 767px) {
+  .ui-input-toggle-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

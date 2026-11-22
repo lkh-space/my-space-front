@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../shared/i18n';
 import { AuthProvider, CurrentUser } from '../entities/auth';
+import { ToastProvider } from '../shared/ui';
 import { ShellLayout } from '../widgets/layout';
 
 const DashboardPage = lazy(() => import('../pages/dashboard/DashboardPage'));
@@ -83,7 +84,8 @@ const TrailingSlashRedirect: React.FC<{ children: React.ReactElement }> = ({
 export function App({ initialUser }: AppProps = {}) {
   return (
     <AuthProvider initialUser={initialUser}>
-      <TrailingSlashRedirect>
+      <ToastProvider>
+        <TrailingSlashRedirect>
         <Routes>
           {/* SCR-090: 외부 방문자 체험 안내 단독 셸 */}
           <Route
@@ -352,8 +354,9 @@ export function App({ initialUser }: AppProps = {}) {
             {/* 404 Not Found */}
             <Route path="*" element={withSuspense(<NotFoundPage />)} />
           </Route>
-        </Routes>
-      </TrailingSlashRedirect>
+          </Routes>
+        </TrailingSlashRedirect>
+      </ToastProvider>
     </AuthProvider>
   );
 }

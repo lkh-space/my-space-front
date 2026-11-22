@@ -1,0 +1,195 @@
+/* ==========================================================================
+   Button Component Styles (DSN-006-03 · DESIGN.md §5.1)
+   ========================================================================== */
+
+.ui-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease,
+    box-shadow 0.15s ease;
+}
+
+.ui-btn:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(36, 87, 214, 0.22);
+}
+
+.ui-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ui-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ui-btn--loading {
+  cursor: progress;
+}
+
+.ui-btn--full {
+  width: 100%;
+}
+
+/* Sizes (2 confirmed sizes: md 40px, sm 32px) */
+.ui-btn--md {
+  height: 40px;
+  padding: 0 var(--space-4);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ui-btn--md .ui-btn-icon,
+.ui-btn--md .ui-btn-icon .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.ui-btn--sm {
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ui-btn--sm .ui-btn-icon,
+.ui-btn--sm .ui-btn-icon .material-symbols-outlined {
+  font-size: 16px;
+}
+
+/* Variants */
+.ui-btn--primary {
+  background-color: var(--color-action-primary);
+  color: var(--color-action-on-primary);
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background-color: var(--color-action-primary-hover);
+}
+
+.ui-btn--secondary {
+  background-color: var(--color-surface-panel);
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.ui-btn--secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-border-control);
+}
+
+.ui-btn--ghost {
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.ui-btn--ghost:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.ui-btn--danger {
+  background-color: var(--color-status-danger);
+  color: var(--color-action-on-primary);
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background-color: #911b12;
+}
+
+.ui-btn--dangerGhost {
+  background-color: transparent;
+  border-color: rgba(180, 35, 24, 0.35);
+  color: var(--color-status-danger);
+}
+
+.ui-btn--dangerGhost:hover:not(:disabled) {
+  background-color: var(--color-status-danger-bg);
+  border-color: var(--color-status-danger);
+}
+
+.ui-btn--iconOnly {
+  padding: 0;
+  background-color: var(--color-surface-panel);
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-secondary);
+}
+
+.ui-btn--iconOnly.ui-btn--md {
+  width: 40px;
+  height: 40px;
+}
+
+.ui-btn--iconOnly.ui-btn--sm {
+  width: 32px;
+  height: 32px;
+}
+
+.ui-btn--iconOnly:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-border-control);
+  color: var(--color-text-primary);
+}
+
+.ui-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ui-btn-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Inline Loading Spinner (16px) */
+.ui-btn-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: uiBtnSpin 0.75s linear infinite;
+}
+
+@keyframes uiBtnSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mobile 44x44px minimum touch target hit-area (DESIGN.md §5.1) */
+@media (max-width: 767px) {
+  .ui-btn::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+  }
+}

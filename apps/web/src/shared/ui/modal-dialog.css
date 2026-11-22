@@ -1,0 +1,167 @@
+/* ==========================================================================
+   Modal Dialog & Mobile Bottom Sheet Styles (DSN-006-08 · DESIGN.md §5.5)
+   ========================================================================== */
+
+.ui-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background-color: var(--scrim-backdrop);
+  backdrop-filter: blur(2px);
+  animation: uiModalBackdropIn 0.14s ease-out;
+}
+
+@keyframes uiModalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ui-modal-panel {
+  width: 100%;
+  max-height: 90vh;
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  animation: uiModalPanelIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes uiModalPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ui-modal-panel--sm {
+  max-width: 400px;
+}
+
+.ui-modal-panel--md {
+  max-width: 440px;
+}
+
+.ui-modal-panel--lg {
+  max-width: 512px;
+}
+
+.ui-modal-panel--xl {
+  max-width: 640px;
+}
+
+.ui-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.ui-modal-heading-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ui-modal-title {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.ui-modal-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.ui-modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ui-modal-close-btn:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.ui-modal-close-btn .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.ui-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+}
+
+.ui-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface-hover);
+}
+
+/* Mobile Bottom Sheet Transition (<= 767px · DESIGN.md §5.5) */
+@media (max-width: 767px) {
+  .ui-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .ui-modal-panel {
+    max-width: 100% !important;
+    max-height: 85vh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding-bottom: var(--safe-area-bottom);
+    animation: uiBottomSheetSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .ui-modal-close-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  @keyframes uiBottomSheetSlideUp {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

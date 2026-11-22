@@ -1,0 +1,251 @@
+/* ==========================================================================
+   Feedback, Status, StateView, Skeleton & Offline Banner Styles (DESIGN.md)
+   ========================================================================== */
+
+/* StatusBadge */
+.ui-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ui-status-badge-icon {
+  font-size: 14px !important;
+}
+
+.ui-status-badge--neutral {
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.ui-status-badge--info {
+  background-color: var(--color-surface-active);
+  color: var(--color-action-primary);
+  border: 1px solid rgba(36, 87, 214, 0.22);
+}
+
+.ui-status-badge--success {
+  background-color: var(--color-status-success-bg);
+  color: var(--color-status-success);
+  border: 1px solid rgba(24, 121, 78, 0.24);
+}
+
+.ui-status-badge--warning {
+  background-color: var(--color-status-warning-bg);
+  color: var(--color-status-warning);
+  border: 1px solid rgba(138, 83, 0, 0.24);
+}
+
+.ui-status-badge--danger {
+  background-color: var(--color-status-danger-bg);
+  color: var(--color-status-danger);
+  border: 1px solid rgba(180, 35, 24, 0.26);
+}
+
+/* InlineCallout */
+.ui-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.ui-callout-icon {
+  font-size: 20px !important;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ui-callout-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-callout-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ui-callout-message {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.ui-callout-action {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.ui-callout--info {
+  background-color: var(--color-surface-active);
+  border-color: rgba(36, 87, 214, 0.22);
+  color: var(--color-action-primary);
+}
+
+.ui-callout--success {
+  background-color: var(--color-status-success-bg);
+  border-color: rgba(24, 121, 78, 0.24);
+  color: var(--color-status-success);
+}
+
+.ui-callout--warning {
+  background-color: var(--color-status-warning-bg);
+  border-color: rgba(138, 83, 0, 0.25);
+  color: var(--color-status-warning);
+}
+
+.ui-callout--danger {
+  background-color: var(--color-status-danger-bg);
+  border-color: rgba(180, 35, 24, 0.28);
+  color: var(--color-status-danger);
+}
+
+/* StateView (Empty / Error / Success) */
+.ui-state-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-6) var(--space-5);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+}
+
+.ui-state-view.is-compact {
+  padding: var(--space-5) var(--space-4);
+}
+
+.ui-state-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-3);
+}
+
+.ui-state-icon-box .material-symbols-outlined {
+  font-size: 24px;
+}
+
+.ui-state-view--empty .ui-state-icon-box {
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+}
+
+.ui-state-view--error .ui-state-icon-box {
+  background-color: var(--color-status-danger-bg);
+  color: var(--color-status-danger);
+}
+
+.ui-state-view--success .ui-state-icon-box {
+  background-color: var(--color-status-success-bg);
+  color: var(--color-status-success);
+}
+
+.ui-state-title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 4px;
+}
+
+.ui-state-desc {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-secondary);
+  max-width: 420px;
+}
+
+.ui-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* Skeleton */
+.ui-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.ui-skeleton {
+  display: block;
+  background-color: var(--color-surface-subtle);
+  animation: uiSkeletonPulse 1.5s ease-in-out infinite;
+}
+
+.ui-skeleton--text {
+  height: 14px;
+  width: 100%;
+  border-radius: 6px;
+}
+
+.ui-skeleton--rect {
+  width: 100%;
+  height: 80px;
+  border-radius: var(--radius-control);
+}
+
+.ui-skeleton--circle {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+}
+
+@keyframes uiSkeletonPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* OfflineBanner (FE-009) */
+.ui-offline-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px var(--space-5);
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.ui-offline-banner-icon {
+  font-size: 18px !important;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .ui-offline-banner {
+    padding: 8px var(--space-4);
+  }
+}

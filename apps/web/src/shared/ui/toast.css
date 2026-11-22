@@ -1,0 +1,117 @@
+/* ==========================================================================
+   Toast Notifications Styles (Level 2 · DESIGN.md §5.4)
+   ========================================================================== */
+
+.ui-toast-viewport {
+  position: fixed;
+  top: calc(var(--topbar-height) + var(--space-4));
+  right: var(--space-5);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 380px;
+  width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.ui-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  animation: uiToastSlideIn 0.16s ease-out;
+}
+
+@keyframes uiToastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ui-toast-icon {
+  font-size: 18px !important;
+  flex-shrink: 0;
+}
+
+.ui-toast--info .ui-toast-icon {
+  color: var(--color-action-primary);
+}
+
+.ui-toast--success {
+  border-color: rgba(24, 121, 78, 0.3);
+}
+
+.ui-toast--success .ui-toast-icon {
+  color: var(--color-status-success);
+}
+
+.ui-toast--warning {
+  border-color: rgba(138, 83, 0, 0.3);
+}
+
+.ui-toast--warning .ui-toast-icon {
+  color: var(--color-status-warning);
+}
+
+.ui-toast--danger {
+  background-color: var(--color-status-danger-bg);
+  border-color: rgba(180, 35, 24, 0.35);
+  color: var(--color-status-danger);
+}
+
+.ui-toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ui-toast-close:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.ui-toast-close .material-symbols-outlined {
+  font-size: 16px;
+}
+
+@media (max-width: 767px) {
+  .ui-toast-viewport {
+    top: auto;
+    right: var(--space-4);
+    left: var(--space-4);
+    width: auto;
+    max-width: none;
+    bottom: calc(var(--bottom-nav-height) + var(--safe-area-bottom) + var(--space-4));
+  }
+
+  .ui-toast-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

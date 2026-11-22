@@ -7,6 +7,7 @@ import { Header } from '../header';
 import { GuestNoticeBar } from './GuestNoticeBar';
 import { BottomNavBar } from './BottomNavBar';
 import { ErrorBoundary } from '../../shared/components/error/ErrorBoundary';
+import { OfflineBanner } from '../../shared/ui';
 import './layout.css';
 
 export const ShellLayout: React.FC = () => {
@@ -24,6 +25,7 @@ export const ShellLayout: React.FC = () => {
       {/* 2. Main Content Canvas */}
       <div className="main-canvas-area">
         <Header />
+        <OfflineBanner />
         <GuestNoticeBar />
         <main id="main-content" className="workspace-content" tabIndex={-1}>
           <ErrorBoundary>
