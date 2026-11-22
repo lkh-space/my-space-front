@@ -52,6 +52,10 @@ const ImageConvertToolPage = lazy(
 const PlaceholderPage = lazy(
   () => import('../pages/placeholder/PlaceholderPage'),
 );
+const NotificationsPage = lazy(
+  () => import('../pages/notifications/NotificationsPage'),
+);
+const SchedulesPage = lazy(() => import('../pages/schedules/SchedulesPage'));
 const GuestLandingPage = lazy(
   () => import('../pages/guest/GuestLandingPage'),
 );
@@ -142,14 +146,7 @@ export function App({ initialUser }: AppProps = {}) {
             {/* SCR-002: 알림함 */}
             <Route
               path="notifications"
-              element={withPersonalGuard(
-                <PlaceholderPage
-                  screenId="SCR-002"
-                  title="알림함"
-                  description="임박한 일정·구독 갱신 알림과 관심 키워드 피드 소식을 모아봅니다."
-                  icon="notifications"
-                />,
-              )}
+              element={withPersonalGuard(<NotificationsPage />)}
             />
 
             {/* 공간 영역 (/spaces/*) */}
@@ -170,14 +167,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="spaces/schedules/*"
-              element={withPersonalGuard(
-                <PlaceholderPage
-                  screenId="SCR-030"
-                  title="일정·구독 관리"
-                  description="정기 결제 구독, 만료 일정 및 기념일 D-day를 한눈에 추적하고 갱신합니다."
-                  icon="folder"
-                />,
-              )}
+              element={withPersonalGuard(<SchedulesPage />)}
             />
             <Route
               path="spaces/ai/*"

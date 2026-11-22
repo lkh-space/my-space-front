@@ -7,6 +7,7 @@ import type {
   GuestSandboxStore,
   SampleSpace,
   SandboxAiMessageEntity,
+  SandboxCycleUnit,
   SandboxFeedChannelEntity,
   SandboxFeedItemEntity,
   SandboxFolderEntity,
@@ -107,33 +108,143 @@ function mapServerFeedItems(raw: unknown): SandboxFeedItemEntity[] {
 }
 
 function normalizeScheduleType(raw: unknown): SandboxScheduleType {
-  if (raw === 'subscription' || raw === 'expiry' || raw === 'dday') {
-    return raw;
+  if (
+    raw === 'subscription' ||
+    raw === 'RECURRING_PAYMENT'
+  ) {
+    return 'subscription';
+  }
+  if (raw === 'expiry' || raw === 'EXPIRATION') {
+    return 'expiry';
+  }
+  if (raw === 'dday' || raw === 'SINGLE_DATE') {
+    return 'dday';
   }
   return 'dday';
+}
+
+function normalizeCycleUnit(raw: unknown): SandboxCycleUnit | undefined {
+  if (raw === 'WEEK' || raw === 'MONTH' || raw === 'YEAR') {
+    return raw;
+  }
+  return undefined;
+}
+
+function formatSandboxAmountLabel(
+  amountKrw: number | undefined,
+  cycleUnit: SandboxCycleUnit | undefined,
+  cycleInterval: number | undefined,
+): string | undefined {
+  if (amountKrw === undefined) {
+    return undefined;
+  }
+  const formatted = `${Math.max(0, Math.round(amountKrw)).toLocaleString('ko-KR')}원`;
+  const interval = Math.max(1, cycleInterval ?? 1);
+  if (cycleUnit === 'YEAR') {
+    return `연 ${formatted}`;
+  }
+  if (cycleUnit === 'WEEK') {
+    return `주 ${formatted}`;
+  }
+  if (interval > 1) {
+    return `${interval}개월 ${formatted}`;
+  }
+  return `월 ${formatted}`;
 }
 
 function mapServerSchedules(raw: unknown): SandboxScheduleEntity[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => asRecord(item))
-    .filter((item): item is Record<string, unknown> => item !== null && typeof item.id === 'string')
-    .map((item) => ({
-      id: String(item.id),
-      title: typeof item.title === 'string' ? item.title : '일정',
-      type: normalizeScheduleType(item.type),
-      targetDate:
-        typeof item.targetDate === 'string' ? item.targetDate : '2026-12-31',
-      amountLabel:
-        typeof item.amountLabel === 'string' ? item.amountLabel : undefined,
-    }));
+    .filter(
+      (item): item is Record<string, unknown> =>
+        item !== null && typeof item.id === 'string',
+    )
+    .map((item) => {
+      const def = asRecord(item.definition);
+      const scheduleType = normalizeScheduleType(
+        def?.scheduleType ?? item.type ?? item.scheduleType,
+      );
+      const targetDate =
+        typeof item.targetDate === 'string'
+          ? item.targetDate
+          : typeof def?.baseDate === 'string'
+            ? def.baseDate
+            : '2026-12-31';
+      const baseDate =
+        typeof def?.baseDate === 'string'
+          ? def.baseDate
+          : typeof item.baseDate === 'string'
+            ? item.baseDate
+            : targetDate;
+      const amountKrw =
+        typeof def?.amountKrw === 'number'
+          ? def.amountKrw
+          : typeof item.amountKrw === 'number'
+            ? item.amountKrw
+            : undefined;
+      const cycleUnit = normalizeCycleUnit(def?.cycleUnit ?? item.cycleUnit);
+      const cycleInterval =
+        typeof def?.cycleInterval === 'number'
+          ? def.cycleInterval
+          : typeof item.cycleInterval === 'number'
+            ? item.cycleInterval
+            : undefined;
+      const rawDaysBefore = def?.daysBefore ?? item.daysBefore;
+      const daysBefore = Array.isArray(rawDaysBefore)
+        ? rawDaysBefore.filter((d): d is number => typeof d === 'number')
+        : undefined;
+
+      return {
+        id: String(item.id),
+        title:
+          typeof def?.title === 'string'
+            ? def.title
+            : typeof item.title === 'string'
+              ? item.title
+              : '일정',
+        type: scheduleType,
+        targetDate,
+        amountLabel:
+          typeof item.amountLabel === 'string'
+            ? item.amountLabel
+            : formatSandboxAmountLabel(amountKrw, cycleUnit, cycleInterval),
+        category:
+          typeof def?.category === 'string'
+            ? def.category
+            : typeof item.category === 'string'
+              ? item.category
+              : undefined,
+        baseDate,
+        daysBefore,
+        isActive:
+          typeof def?.isActive === 'boolean'
+            ? def.isActive
+            : typeof item.isActive === 'boolean'
+              ? item.isActive
+              : true,
+        amountKrw,
+        cycleUnit,
+        cycleInterval,
+        annualRepeat:
+          typeof def?.annualRepeat === 'boolean'
+            ? def.annualRepeat
+            : typeof item.annualRepeat === 'boolean'
+              ? item.annualRepeat
+              : undefined,
+        version: typeof item.version === 'number' ? item.version : 1,
+      };
+    });
 }
 
 function mapServerNotifications(raw: unknown): SandboxNotificationEntity[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => asRecord(item))
-    .filter((item): item is Record<string, unknown> => item !== null && typeof item.id === 'string')
+    .filter(
+      (item): item is Record<string, unknown> =>
+        item !== null && typeof item.id === 'string',
+    )
     .map((item) => ({
       id: String(item.id),
       title: typeof item.title === 'string' ? item.title : '알림',
@@ -143,6 +254,18 @@ function mapServerNotifications(raw: unknown): SandboxNotificationEntity[] {
         typeof item.createdAt === 'string'
           ? item.createdAt
           : new Date().toISOString(),
+      scheduleItemId:
+        typeof item.scheduleItemId === 'string'
+          ? item.scheduleItemId
+          : undefined,
+      targetDate:
+        typeof item.targetDate === 'string' ? item.targetDate : undefined,
+      daysBefore:
+        typeof item.daysBefore === 'number' ? item.daysBefore : undefined,
+      targetRoute:
+        typeof item.targetRoute === 'string' ? item.targetRoute : undefined,
+      isCatchup:
+        typeof item.isCatchup === 'boolean' ? item.isCatchup : undefined,
     }));
 }
 
@@ -386,12 +509,28 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
     },
 
     createSchedule: (data: SandboxScheduleCreateInput) => {
+      const amountLabel =
+        data.amountLabel ??
+        formatSandboxAmountLabel(
+          data.amountKrw,
+          data.cycleUnit,
+          data.cycleInterval,
+        );
       const newSchedule: SandboxScheduleEntity = {
         id: generateSandboxId('sandbox-sched'),
         title: data.title,
         type: data.type,
         targetDate: data.targetDate,
-        amountLabel: data.amountLabel,
+        amountLabel,
+        category: data.category,
+        baseDate: data.baseDate ?? data.targetDate,
+        daysBefore: data.daysBefore ? [...data.daysBefore] : undefined,
+        isActive: data.isActive ?? true,
+        amountKrw: data.amountKrw,
+        cycleUnit: data.cycleUnit,
+        cycleInterval: data.cycleInterval,
+        annualRepeat: data.annualRepeat,
+        version: 1,
       };
       commit({
         ...snapshot,
@@ -406,9 +545,36 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         if (item.id !== id) {
           return item;
         }
+        const nextAmountKrw =
+          data.amountKrw !== undefined ? data.amountKrw : item.amountKrw;
+        const nextCycleUnit =
+          data.cycleUnit !== undefined ? data.cycleUnit : item.cycleUnit;
+        const nextCycleInterval =
+          data.cycleInterval !== undefined
+            ? data.cycleInterval
+            : item.cycleInterval;
+        const nextAmountLabel =
+          data.amountLabel !== undefined
+            ? data.amountLabel
+            : data.amountKrw !== undefined ||
+                data.cycleUnit !== undefined ||
+                data.cycleInterval !== undefined
+              ? formatSandboxAmountLabel(
+                  nextAmountKrw,
+                  nextCycleUnit,
+                  nextCycleInterval,
+                )
+              : item.amountLabel;
+
         updated = {
           ...item,
           ...data,
+          daysBefore:
+            data.daysBefore !== undefined
+              ? [...data.daysBefore]
+              : item.daysBefore,
+          amountLabel: nextAmountLabel,
+          version: (item.version ?? 1) + 1,
         };
         return updated;
       });
@@ -420,6 +586,30 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         schedules: nextSchedules,
       });
       return updated;
+    },
+
+    renewSchedule: (id: string, newDate: string) => {
+      let renewed: SandboxScheduleEntity | null = null;
+      const nextSchedules = snapshot.schedules.map((item) => {
+        if (item.id !== id) {
+          return item;
+        }
+        renewed = {
+          ...item,
+          baseDate: newDate,
+          targetDate: newDate,
+          version: (item.version ?? 1) + 1,
+        };
+        return renewed;
+      });
+      if (!renewed) {
+        return null;
+      }
+      commit({
+        ...snapshot,
+        schedules: nextSchedules,
+      });
+      return renewed;
     },
 
     deleteSchedule: (id: string) => {
@@ -439,6 +629,23 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         if (item.id === id && !item.isRead) {
           changed = true;
           return { ...item, isRead: true };
+        }
+        return item;
+      });
+      if (changed) {
+        commit({
+          ...snapshot,
+          notifications: nextNotifications,
+        });
+      }
+    },
+
+    setNotificationRead: (id: string, isRead: boolean) => {
+      let changed = false;
+      const nextNotifications = snapshot.notifications.map((item) => {
+        if (item.id === id && item.isRead !== isRead) {
+          changed = true;
+          return { ...item, isRead };
         }
         return item;
       });

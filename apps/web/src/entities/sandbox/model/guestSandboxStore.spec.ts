@@ -130,4 +130,91 @@ describe('GuestSandboxStore (FE-005, ADR-0007)', () => {
     expect(store.getSnapshot().isHydratedFromServer).toBe(false);
     expect(store.searchNotes('서버 제공 샘플 노트')).toHaveLength(0);
   });
+
+  it('setNotificationRead 토글, renewSchedule 갱신 및 OpenAPI ManagementSample 중첩 구조 하이드레이션을 지원한다', () => {
+    const store = createGuestSandboxStore(true);
+
+    store.applyServerSample('management', {
+      space: 'management',
+      sampleVersion: 'srv-mgmt-v2',
+      data: {
+        items: [
+          {
+            id: 'srv-exp-1',
+            definition: {
+              scheduleType: 'EXPIRATION',
+              title: 'SSL 인증서',
+              category: '인프라',
+              baseDate: '2026-12-01',
+              daysBefore: [30, 7],
+              isActive: true,
+            },
+            targetDate: '2026-12-01',
+            daysDifference: 9,
+            status: 'DUE_SOON',
+            version: 2,
+          },
+          {
+            id: 'srv-sub-1',
+            definition: {
+              scheduleType: 'RECURRING_PAYMENT',
+              title: '클라우드',
+              category: '인프라',
+              baseDate: '2026-11-10',
+              daysBefore: [3],
+              isActive: true,
+              amountKrw: 14900,
+              cycleUnit: 'MONTH',
+              cycleInterval: 1,
+            },
+            targetDate: '2026-12-10',
+            daysDifference: 18,
+            status: 'ACTIVE',
+            version: 1,
+          },
+        ],
+        notifications: [
+          {
+            id: 'srv-noti-1',
+            scheduleItemId: 'srv-exp-1',
+            targetDate: '2026-12-01',
+            daysBefore: 9,
+            title: 'SSL 인증서 D-9',
+            message: '갱신 필요',
+            targetRoute: '/spaces/schedules?tab=expiry',
+            isRead: false,
+            isCatchup: true,
+            createdAt: '2026-11-22T09:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    const hydrated = store.getSnapshot();
+    expect(hydrated.schedules).toHaveLength(2);
+    expect(hydrated.schedules[0]).toMatchObject({
+      id: 'srv-exp-1',
+      type: 'expiry',
+      category: '인프라',
+      version: 2,
+    });
+    expect(hydrated.schedules[1]).toMatchObject({
+      id: 'srv-sub-1',
+      type: 'subscription',
+      amountKrw: 14900,
+      cycleUnit: 'MONTH',
+    });
+
+    const renewed = store.renewSchedule('srv-exp-1', '2027-12-01');
+    expect(renewed).toMatchObject({
+      baseDate: '2027-12-01',
+      targetDate: '2027-12-01',
+      version: 3,
+    });
+
+    store.setNotificationRead('srv-noti-1', true);
+    expect(store.getSnapshot().notifications[0].isRead).toBe(true);
+    store.setNotificationRead('srv-noti-1', false);
+    expect(store.getSnapshot().notifications[0].isRead).toBe(false);
+  });
 });

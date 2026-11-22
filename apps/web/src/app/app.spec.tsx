@@ -35,10 +35,56 @@ describe('App', () => {
   beforeEach(async () => {
     window.localStorage.clear();
     await setAppLanguage('ko');
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockLocalUser,
-    } as unknown as Response);
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/notifications')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { nextCursor: null, hasMore: false },
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/catchup/audit')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { currentPage: 1, limit: 3, totalCount: 0, totalPages: 0 },
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/schedule-items')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { currentPage: 1, limit: 20, totalCount: 0, totalPages: 0 },
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/management/summary')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ monthlyTotalKrw: 0 }),
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => mockLocalUser,
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
   });
 
   afterEach(() => {
@@ -91,7 +137,7 @@ describe('App', () => {
   });
 
   describe('v2 라우트 스켈레톤 및 레거시 호환 라우팅', () => {
-    it('/notifications 접속 시 SCR-002 알림함 플레이스홀더를 렌더링해야 한다', async () => {
+    it('/notifications 접속 시 SCR-002 알림함 페이지(필터 탭·모두 읽음 버튼)를 렌더링해야 한다', async () => {
       renderApp(['/notifications']);
 
       await waitFor(
@@ -102,7 +148,9 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
-      expect(screen.getByText('SCR-002')).toBeTruthy();
+      expect(screen.getByRole('tab', { name: '전체' })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: '안 읽음' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '모두 읽음' })).toBeTruthy();
     });
 
     it('/spaces/notes 접속 시 노트 스튜디오(MarkdownDocsPage)를 렌더링해야 한다', async () => {
@@ -117,7 +165,7 @@ describe('App', () => {
       );
     });
 
-    it('/spaces/feeds 및 /spaces/schedules 접속 시 v2 플레이스홀더를 렌더링해야 한다', async () => {
+    it('/spaces/feeds 플레이스홀더 및 /spaces/schedules SCR-030 일정·구독 관리 페이지를 렌더링해야 한다', async () => {
       const { unmount } = renderApp(['/spaces/feeds']);
       await waitFor(
         () => {
@@ -138,6 +186,9 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
+      expect(screen.getByRole('tab', { name: '정기 결제' })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: '고정 만료' })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: '기념일·D-day' })).toBeTruthy();
     });
 
     it('/spaces/ai 접속 시 AI 워크스페이스 페이지를 렌더링해야 한다', async () => {

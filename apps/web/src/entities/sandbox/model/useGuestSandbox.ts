@@ -14,8 +14,10 @@ export interface UseGuestSandboxReturn extends GuestSandboxSnapshot {
   toggleFeedStar: GuestSandboxStore['toggleFeedStar'];
   createSchedule: GuestSandboxStore['createSchedule'];
   updateSchedule: GuestSandboxStore['updateSchedule'];
+  renewSchedule: GuestSandboxStore['renewSchedule'];
   deleteSchedule: GuestSandboxStore['deleteSchedule'];
   markNotificationAsRead: GuestSandboxStore['markNotificationAsRead'];
+  setNotificationRead: GuestSandboxStore['setNotificationRead'];
   markAllNotificationsAsRead: GuestSandboxStore['markAllNotificationsAsRead'];
   appendAiSampleTurn: GuestSandboxStore['appendAiSampleTurn'];
 }
@@ -45,8 +47,10 @@ export function useGuestSandbox(
     toggleFeedStar: store.toggleFeedStar,
     createSchedule: store.createSchedule,
     updateSchedule: store.updateSchedule,
+    renewSchedule: store.renewSchedule,
     deleteSchedule: store.deleteSchedule,
     markNotificationAsRead: store.markNotificationAsRead,
+    setNotificationRead: store.setNotificationRead,
     markAllNotificationsAsRead: store.markAllNotificationsAsRead,
     appendAiSampleTurn: store.appendAiSampleTurn,
   };

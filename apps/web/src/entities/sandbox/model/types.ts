@@ -49,12 +49,23 @@ export interface SandboxFeedItemEntity {
 
 export type SandboxScheduleType = 'subscription' | 'expiry' | 'dday';
 
+export type SandboxCycleUnit = 'WEEK' | 'MONTH' | 'YEAR';
+
 export interface SandboxScheduleEntity {
   id: string;
   title: string;
   type: SandboxScheduleType;
   targetDate: string;
   amountLabel?: string;
+  category?: string;
+  baseDate?: string;
+  daysBefore?: number[];
+  isActive?: boolean;
+  amountKrw?: number;
+  cycleUnit?: SandboxCycleUnit;
+  cycleInterval?: number;
+  annualRepeat?: boolean;
+  version?: number;
 }
 
 export interface SandboxScheduleCreateInput {
@@ -62,6 +73,14 @@ export interface SandboxScheduleCreateInput {
   type: SandboxScheduleType;
   targetDate: string;
   amountLabel?: string;
+  category?: string;
+  baseDate?: string;
+  daysBefore?: number[];
+  isActive?: boolean;
+  amountKrw?: number;
+  cycleUnit?: SandboxCycleUnit;
+  cycleInterval?: number;
+  annualRepeat?: boolean;
 }
 
 export interface SandboxScheduleUpdateInput {
@@ -69,6 +88,14 @@ export interface SandboxScheduleUpdateInput {
   type?: SandboxScheduleType;
   targetDate?: string;
   amountLabel?: string;
+  category?: string;
+  baseDate?: string;
+  daysBefore?: number[];
+  isActive?: boolean;
+  amountKrw?: number;
+  cycleUnit?: SandboxCycleUnit;
+  cycleInterval?: number;
+  annualRepeat?: boolean;
 }
 
 export interface SandboxNotificationEntity {
@@ -77,6 +104,11 @@ export interface SandboxNotificationEntity {
   message: string;
   isRead: boolean;
   createdAt: string;
+  scheduleItemId?: string;
+  targetDate?: string;
+  daysBefore?: number;
+  targetRoute?: string;
+  isCatchup?: boolean;
 }
 
 export interface SandboxAiMessageEntity {
@@ -121,8 +153,10 @@ export interface GuestSandboxStore {
     id: string,
     data: SandboxScheduleUpdateInput,
   ) => SandboxScheduleEntity | null;
+  renewSchedule: (id: string, newDate: string) => SandboxScheduleEntity | null;
   deleteSchedule: (id: string) => void;
   markNotificationAsRead: (id: string) => void;
+  setNotificationRead: (id: string, isRead: boolean) => void;
   markAllNotificationsAsRead: () => void;
   appendAiSampleTurn: (prompt: string) => {
     userMessage: SandboxAiMessageEntity;
