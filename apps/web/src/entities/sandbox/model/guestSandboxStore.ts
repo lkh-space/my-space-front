@@ -10,6 +10,7 @@ import type {
   SandboxCycleUnit,
   SandboxFeedChannelEntity,
   SandboxFeedItemEntity,
+  SandboxFilterRuleEntity,
   SandboxFolderEntity,
   SandboxNoteCreateInput,
   SandboxNoteEntity,
@@ -76,11 +77,28 @@ function mapServerFeedChannels(raw: unknown): SandboxFeedChannelEntity[] {
   return raw
     .map((item) => asRecord(item))
     .filter((item): item is Record<string, unknown> => item !== null && typeof item.id === 'string')
-    .map((item) => ({
-      id: String(item.id),
-      title: typeof item.title === 'string' ? item.title : '샘플 피드',
-      feedUrl: typeof item.feedUrl === 'string' ? item.feedUrl : '',
-    }));
+    .map((item) => {
+      const status =
+        item.status === 'ACTIVE' ||
+        item.status === 'SYNCING' ||
+        item.status === 'ERROR' ||
+        item.status === 'PAUSED'
+          ? item.status
+          : 'ACTIVE';
+      return {
+        id: String(item.id),
+        title: typeof item.title === 'string' ? item.title : '샘플 피드',
+        feedUrl:
+          typeof item.url === 'string'
+            ? item.url
+            : typeof item.feedUrl === 'string'
+              ? item.feedUrl
+              : '',
+        status,
+        lastSuccessAt:
+          typeof item.lastSuccessAt === 'string' ? item.lastSuccessAt : null,
+      };
+    });
 }
 
 function mapServerFeedItems(raw: unknown): SandboxFeedItemEntity[] {
@@ -88,23 +106,67 @@ function mapServerFeedItems(raw: unknown): SandboxFeedItemEntity[] {
   return raw
     .map((item) => asRecord(item))
     .filter((item): item is Record<string, unknown> => item !== null && typeof item.id === 'string')
-    .map((item) => ({
-      id: String(item.id),
-      sourceId: typeof item.sourceId === 'string' ? item.sourceId : '',
-      title: typeof item.title === 'string' ? item.title : '아티클',
-      summary: typeof item.summary === 'string' ? item.summary : '',
-      url: typeof item.url === 'string' ? item.url : '',
-      classification:
-        item.classification === 'PRIORITY' || item.classification === 'EXCLUDED'
-          ? item.classification
-          : 'NORMAL',
-      isRead: Boolean(item.isRead),
-      isStarred: Boolean(item.isStarred),
-      publishedAt:
-        typeof item.publishedAt === 'string'
-          ? item.publishedAt
-          : new Date().toISOString(),
-    }));
+    .map((item) => {
+      const contentStatus =
+        item.contentStatus === 'SUMMARY' ||
+        item.contentStatus === 'EXTRACTED' ||
+        item.contentStatus === 'FAILED'
+          ? item.contentStatus
+          : typeof item.content === 'string' && item.content.trim()
+            ? 'EXTRACTED'
+            : 'SUMMARY';
+      return {
+        id: String(item.id),
+        sourceId: typeof item.sourceId === 'string' ? item.sourceId : '',
+        title: typeof item.title === 'string' ? item.title : '아티클',
+        summary: typeof item.summary === 'string' ? item.summary : '',
+        url: typeof item.url === 'string' ? item.url : '',
+        classification:
+          item.classification === 'PRIORITY' || item.classification === 'EXCLUDED'
+            ? item.classification
+            : 'NORMAL',
+        isRead: Boolean(item.isRead),
+        isStarred: Boolean(item.isStarred),
+        publishedAt:
+          typeof item.collectedAt === 'string'
+            ? item.collectedAt
+            : typeof item.publishedAt === 'string'
+              ? item.publishedAt
+              : new Date().toISOString(),
+        content: typeof item.content === 'string' ? item.content : null,
+        contentStatus,
+        score: typeof item.score === 'number' ? item.score : 0,
+        matchedKeywords: Array.isArray(item.matchedKeywords)
+          ? item.matchedKeywords.filter((k): k is string => typeof k === 'string')
+          : [],
+      };
+    });
+}
+
+function mapServerFilterRules(raw: unknown): SandboxFilterRuleEntity[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => asRecord(item))
+    .filter(
+      (item): item is Record<string, unknown> =>
+        item !== null && typeof item.id === 'string',
+    )
+    .map((item) => {
+      const ruleType = item.ruleType === 'EXCLUDE' ? 'EXCLUDE' : 'INCLUDE';
+      const weight =
+        ruleType === 'EXCLUDE'
+          ? 0
+          : typeof item.weight === 'number' && Number.isFinite(item.weight)
+            ? Math.min(10, Math.max(1, Math.round(item.weight)))
+            : 5;
+      return {
+        id: String(item.id),
+        keyword: typeof item.keyword === 'string' ? item.keyword : '',
+        ruleType,
+        weight,
+        isActive: item.isActive === undefined ? true : Boolean(item.isActive),
+      };
+    });
 }
 
 function normalizeScheduleType(raw: unknown): SandboxScheduleType {
@@ -354,12 +416,15 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
       if (space === 'feeds') {
         const feeds = mapServerFeedChannels(data.sources);
         const feedItems = mapServerFeedItems(data.items);
+        const filterRules = mapServerFilterRules(data.rules);
         commit({
           ...snapshot,
           sampleVersion,
           isHydratedFromServer: true,
           feeds: feeds.length > 0 ? feeds : snapshot.feeds,
           feedItems: feedItems.length > 0 ? feedItems : snapshot.feedItems,
+          filterRules:
+            filterRules.length > 0 ? filterRules : snapshot.filterRules,
         });
         return;
       }
@@ -477,6 +542,23 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
       }
     },
 
+    setFeedRead: (itemId: string, isRead: boolean) => {
+      let changed = false;
+      const nextItems = snapshot.feedItems.map((item) => {
+        if (item.id === itemId && item.isRead !== isRead) {
+          changed = true;
+          return { ...item, isRead };
+        }
+        return item;
+      });
+      if (changed) {
+        commit({
+          ...snapshot,
+          feedItems: nextItems,
+        });
+      }
+    },
+
     markAllFeedsAsRead: () => {
       const hasUnread = snapshot.feedItems.some((item) => !item.isRead);
       if (!hasUnread) {
@@ -489,6 +571,26 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
           isRead: true,
         })),
       });
+    },
+
+    markFilteredFeedsAsRead: (
+      predicate: (item: SandboxFeedItemEntity) => boolean,
+    ) => {
+      let updatedCount = 0;
+      const nextItems = snapshot.feedItems.map((item) => {
+        if (!item.isRead && predicate(item)) {
+          updatedCount += 1;
+          return { ...item, isRead: true };
+        }
+        return item;
+      });
+      if (updatedCount > 0) {
+        commit({
+          ...snapshot,
+          feedItems: nextItems,
+        });
+      }
+      return updatedCount;
     },
 
     toggleFeedStar: (itemId: string) => {
@@ -506,6 +608,123 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
           feedItems: nextItems,
         });
       }
+    },
+
+    addFeedSource: (url: string, title?: string) => {
+      let fallbackTitle = title?.trim() ?? '';
+      if (!fallbackTitle) {
+        try {
+          fallbackTitle = new URL(url).hostname;
+        } catch {
+          fallbackTitle = '체험 피드 출처';
+        }
+      }
+      const newSource: SandboxFeedChannelEntity = {
+        id: generateSandboxId('sandbox-feed'),
+        title: fallbackTitle,
+        feedUrl: url.trim(),
+        status: 'ACTIVE',
+        lastSuccessAt: new Date().toISOString(),
+      };
+      commit({
+        ...snapshot,
+        feeds: [...snapshot.feeds, newSource],
+      });
+      return newSource;
+    },
+
+    toggleFeedSourceActive: (sourceId: string, isActive: boolean) => {
+      let updated: SandboxFeedChannelEntity | null = null;
+      const nextFeeds = snapshot.feeds.map((feed) => {
+        if (feed.id !== sourceId) {
+          return feed;
+        }
+        updated = {
+          ...feed,
+          status: isActive ? 'ACTIVE' : 'PAUSED',
+        };
+        return updated;
+      });
+      if (!updated) {
+        return null;
+      }
+      commit({
+        ...snapshot,
+        feeds: nextFeeds,
+      });
+      return updated;
+    },
+
+    deleteFeedSource: (sourceId: string) => {
+      const nextFeeds = snapshot.feeds.filter((feed) => feed.id !== sourceId);
+      const nextItems = snapshot.feedItems.filter(
+        (item) => item.sourceId !== sourceId,
+      );
+      if (
+        nextFeeds.length === snapshot.feeds.length &&
+        nextItems.length === snapshot.feedItems.length
+      ) {
+        return;
+      }
+      commit({
+        ...snapshot,
+        feeds: nextFeeds,
+        feedItems: nextItems,
+      });
+    },
+
+    createFilterRule: (rule: Omit<SandboxFilterRuleEntity, 'id'>) => {
+      const created: SandboxFilterRuleEntity = {
+        id: generateSandboxId('sandbox-rule'),
+        keyword: rule.keyword.trim(),
+        ruleType: rule.ruleType,
+        weight: rule.ruleType === 'EXCLUDE' ? 0 : rule.weight,
+        isActive: rule.isActive,
+      };
+      commit({
+        ...snapshot,
+        filterRules: [...snapshot.filterRules, created],
+      });
+      return created;
+    },
+
+    updateFilterRule: (
+      id: string,
+      rule: Omit<SandboxFilterRuleEntity, 'id'>,
+    ) => {
+      let updated: SandboxFilterRuleEntity | null = null;
+      const nextRules = snapshot.filterRules.map((existing) => {
+        if (existing.id !== id) {
+          return existing;
+        }
+        updated = {
+          id,
+          keyword: rule.keyword.trim(),
+          ruleType: rule.ruleType,
+          weight: rule.ruleType === 'EXCLUDE' ? 0 : rule.weight,
+          isActive: rule.isActive,
+        };
+        return updated;
+      });
+      if (!updated) {
+        return null;
+      }
+      commit({
+        ...snapshot,
+        filterRules: nextRules,
+      });
+      return updated;
+    },
+
+    deleteFilterRule: (id: string) => {
+      const nextRules = snapshot.filterRules.filter((rule) => rule.id !== id);
+      if (nextRules.length === snapshot.filterRules.length) {
+        return;
+      }
+      commit({
+        ...snapshot,
+        filterRules: nextRules,
+      });
     },
 
     createSchedule: (data: SandboxScheduleCreateInput) => {

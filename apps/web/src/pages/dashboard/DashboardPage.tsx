@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
+import { HomeSummarySection } from './components/HomeSummarySection';
 import { InstalledUtilitiesGrid } from './components/InstalledUtilitiesGrid';
 import { RecentTasksCard } from './components/RecentTasksCard';
 import { RuntimeEnvironmentCard } from './components/RuntimeEnvironmentCard';
@@ -40,7 +41,10 @@ export const DashboardPage: React.FC = () => {
       {/* 1. Header with Overview Title & Local Isolation Badge */}
       <WorkspaceHeader />
 
-      {/* 2. Bento Grid of Installed Utilities */}
+      {/* 2. Personal Space Briefing Summary & Quick Tools 2x2 */}
+      <HomeSummarySection />
+
+      {/* 3. Bento Grid of Installed Utilities */}
       <InstalledUtilitiesGrid />
 
       {/* 3. 60:40 Split Monitoring Section */}

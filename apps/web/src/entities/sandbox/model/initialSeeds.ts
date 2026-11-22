@@ -52,11 +52,15 @@ export function createInitialSandboxSeed(
         id: 'sample-feed-1',
         title: '웹 플랫폼 릴리스 노트',
         feedUrl: 'https://example.invalid/feeds/web-platform.xml',
+        status: 'ACTIVE',
+        lastSuccessAt: '2026-11-22T08:00:00.000Z',
       },
       {
         id: 'sample-feed-2',
         title: '보안 및 아키텍처 다이제스트',
         feedUrl: 'https://example.invalid/feeds/security.xml',
+        status: 'ACTIVE',
+        lastSuccessAt: '2026-11-22T07:45:00.000Z',
       },
     ],
     feedItems: [
@@ -66,8 +70,13 @@ export function createInitialSandboxSeed(
         title: 'PWA 오프라인 캐시 전략과 정적 에셋 격리',
         summary:
           '인증 API와 개인 데이터를 제외하고 로컬 유틸리티 번들을 프리캐시하는 패턴을 소개합니다.',
-        url: 'https://example.invalid/articles/pwa-cache',
+        content:
+          '로컬 도구 번들과 폰트·스타일 에셋은 Cache-First로 프리캐시하고, /api/v1/* 인증 및 개인 공간 응답은 Network-Only로 격리하면 오프라인 내성과 보안성을 동시에 확보할 수 있습니다.\n\n특히 Service Worker 업데이트 시 이전 캐시를 안전하게 정리하는 버전 관리 전략이 중요합니다.',
+        contentStatus: 'EXTRACTED',
         classification: 'PRIORITY',
+        score: 8,
+        matchedKeywords: ['pwa'],
+        url: 'https://example.invalid/articles/pwa-cache',
         isRead: false,
         isStarred: true,
         publishedAt: '2026-11-22T08:00:00.000Z',
@@ -78,8 +87,12 @@ export function createInitialSandboxSeed(
         title: 'ForwardAuth 동일 출처 CSRF 방어 가이드',
         summary:
           'SameSite 쿠키와 Origin 헤더 검증을 결합해 상태 변경 요청을 보호하는 체크리스트입니다.',
-        url: 'https://example.invalid/articles/csrf-origin',
+        content: null,
+        contentStatus: 'FAILED',
         classification: 'NORMAL',
+        score: 0,
+        matchedKeywords: [],
+        url: 'https://example.invalid/articles/csrf-origin',
         isRead: false,
         isStarred: false,
         publishedAt: '2026-11-21T15:00:00.000Z',
@@ -90,11 +103,32 @@ export function createInitialSandboxSeed(
         title: 'Web Worker 이미지 처리 성능 측정',
         summary:
           '메인 스레드 50ms 이하 유지를 위한 ArrayBuffer Transferable 전환 사례입니다.',
-        url: 'https://example.invalid/articles/worker-images',
+        content:
+          '브라우저 메인 스레드에서 10MB 이상 고해상도 이미지를 압축하거나 리사이즈할 때는 Transferable ArrayBuffer를 통해 소유권을 워커로 이전하여 복사 비용을 0에 가깝게 줄일 수 있습니다.',
+        contentStatus: 'EXTRACTED',
         classification: 'NORMAL',
+        score: 0,
+        matchedKeywords: [],
+        url: 'https://example.invalid/articles/worker-images',
         isRead: true,
         isStarred: false,
         publishedAt: '2026-11-19T11:20:00.000Z',
+      },
+    ],
+    filterRules: [
+      {
+        id: 'sample-rule-1',
+        keyword: 'pwa',
+        ruleType: 'INCLUDE',
+        weight: 8,
+        isActive: true,
+      },
+      {
+        id: 'sample-rule-2',
+        keyword: '광고',
+        ruleType: 'EXCLUDE',
+        weight: 0,
+        isActive: true,
       },
     ],
     schedules: [

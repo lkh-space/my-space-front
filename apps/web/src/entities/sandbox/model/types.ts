@@ -33,6 +33,8 @@ export interface SandboxFeedChannelEntity {
   id: string;
   title: string;
   feedUrl: string;
+  status?: 'ACTIVE' | 'SYNCING' | 'ERROR' | 'PAUSED';
+  lastSuccessAt?: string | null;
 }
 
 export interface SandboxFeedItemEntity {
@@ -45,6 +47,18 @@ export interface SandboxFeedItemEntity {
   isRead: boolean;
   isStarred: boolean;
   publishedAt: string;
+  content?: string | null;
+  contentStatus?: 'SUMMARY' | 'EXTRACTED' | 'FAILED';
+  score?: number;
+  matchedKeywords?: string[];
+}
+
+export interface SandboxFilterRuleEntity {
+  id: string;
+  keyword: string;
+  ruleType: 'INCLUDE' | 'EXCLUDE';
+  weight: number;
+  isActive: boolean;
 }
 
 export type SandboxScheduleType = 'subscription' | 'expiry' | 'dday';
@@ -127,6 +141,7 @@ export interface GuestSandboxSnapshot {
   notes: SandboxNoteEntity[];
   feeds: SandboxFeedChannelEntity[];
   feedItems: SandboxFeedItemEntity[];
+  filterRules: SandboxFilterRuleEntity[];
   schedules: SandboxScheduleEntity[];
   notifications: SandboxNotificationEntity[];
   aiMessages: SandboxAiMessageEntity[];
@@ -146,8 +161,26 @@ export interface GuestSandboxStore {
   deleteNote: (id: string) => void;
   searchNotes: (query: string) => SandboxNoteEntity[];
   markFeedAsRead: (itemId: string) => void;
+  setFeedRead: (itemId: string, isRead: boolean) => void;
   markAllFeedsAsRead: () => void;
+  markFilteredFeedsAsRead: (
+    predicate: (item: SandboxFeedItemEntity) => boolean,
+  ) => number;
   toggleFeedStar: (itemId: string) => void;
+  addFeedSource: (url: string, title?: string) => SandboxFeedChannelEntity;
+  toggleFeedSourceActive: (
+    sourceId: string,
+    isActive: boolean,
+  ) => SandboxFeedChannelEntity | null;
+  deleteFeedSource: (sourceId: string) => void;
+  createFilterRule: (
+    rule: Omit<SandboxFilterRuleEntity, 'id'>,
+  ) => SandboxFilterRuleEntity;
+  updateFilterRule: (
+    id: string,
+    rule: Omit<SandboxFilterRuleEntity, 'id'>,
+  ) => SandboxFilterRuleEntity | null;
+  deleteFilterRule: (id: string) => void;
   createSchedule: (data: SandboxScheduleCreateInput) => SandboxScheduleEntity;
   updateSchedule: (
     id: string,

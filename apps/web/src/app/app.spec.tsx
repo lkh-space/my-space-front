@@ -78,6 +78,56 @@ describe('App', () => {
           json: async () => ({ monthlyTotalKrw: 0 }),
         } as unknown as Response;
       }
+      if (url.startsWith('/api/v1/home/summary')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            upcomingSchedules: { status: 'SUCCESS', data: [] },
+            overdueSchedules: { status: 'SUCCESS', data: [] },
+            monthlyTotalKrw: { status: 'SUCCESS', data: 0 },
+            unreadPriorityFeedCount: { status: 'SUCCESS', data: 0 },
+            recentDocuments: { status: 'SUCCESS', data: [] },
+            unreadNotifications: { status: 'SUCCESS', data: [] },
+            updatedAt: '2026-11-22T10:00:00.000Z',
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/feed-sources')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { currentPage: 1, limit: 100, totalCount: 0, totalPages: 0 },
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/feed-filter-rules')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { currentPage: 1, limit: 100, totalCount: 0, totalPages: 0 },
+          }),
+        } as unknown as Response;
+      }
+      if (url.startsWith('/api/v1/feed-items')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            items: [],
+            meta: { nextCursor: null, hasMore: false },
+            snapshotAt: '2026-11-22T10:00:00.000Z',
+          }),
+        } as unknown as Response;
+      }
       return {
         ok: true,
         status: 200,
@@ -165,7 +215,7 @@ describe('App', () => {
       );
     });
 
-    it('/spaces/feeds 플레이스홀더 및 /spaces/schedules SCR-030 일정·구독 관리 페이지를 렌더링해야 한다', async () => {
+    it('/spaces/feeds SCR-020 피드 리더 및 /spaces/schedules SCR-030 일정·구독 관리 페이지를 렌더링해야 한다', async () => {
       const { unmount } = renderApp(['/spaces/feeds']);
       await waitFor(
         () => {
@@ -175,6 +225,13 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
+      expect(
+        screen.getByRole('button', { name: '키워드 필터 설정' }),
+      ).toBeTruthy();
+      expect(
+        screen.getAllByRole('button', { name: '구독 출처 관리' }).length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole('button', { name: '모두 읽음' })).toBeTruthy();
       unmount();
 
       renderApp(['/spaces/schedules']);

@@ -10,8 +10,16 @@ export interface UseGuestSandboxReturn extends GuestSandboxSnapshot {
   deleteNote: GuestSandboxStore['deleteNote'];
   searchNotes: GuestSandboxStore['searchNotes'];
   markFeedAsRead: GuestSandboxStore['markFeedAsRead'];
+  setFeedRead: GuestSandboxStore['setFeedRead'];
   markAllFeedsAsRead: GuestSandboxStore['markAllFeedsAsRead'];
+  markFilteredFeedsAsRead: GuestSandboxStore['markFilteredFeedsAsRead'];
   toggleFeedStar: GuestSandboxStore['toggleFeedStar'];
+  addFeedSource: GuestSandboxStore['addFeedSource'];
+  toggleFeedSourceActive: GuestSandboxStore['toggleFeedSourceActive'];
+  deleteFeedSource: GuestSandboxStore['deleteFeedSource'];
+  createFilterRule: GuestSandboxStore['createFilterRule'];
+  updateFilterRule: GuestSandboxStore['updateFilterRule'];
+  deleteFilterRule: GuestSandboxStore['deleteFilterRule'];
   createSchedule: GuestSandboxStore['createSchedule'];
   updateSchedule: GuestSandboxStore['updateSchedule'];
   renewSchedule: GuestSandboxStore['renewSchedule'];
@@ -43,8 +51,16 @@ export function useGuestSandbox(
     deleteNote: store.deleteNote,
     searchNotes: store.searchNotes,
     markFeedAsRead: store.markFeedAsRead,
+    setFeedRead: store.setFeedRead,
     markAllFeedsAsRead: store.markAllFeedsAsRead,
+    markFilteredFeedsAsRead: store.markFilteredFeedsAsRead,
     toggleFeedStar: store.toggleFeedStar,
+    addFeedSource: store.addFeedSource,
+    toggleFeedSourceActive: store.toggleFeedSourceActive,
+    deleteFeedSource: store.deleteFeedSource,
+    createFilterRule: store.createFilterRule,
+    updateFilterRule: store.updateFilterRule,
+    deleteFilterRule: store.deleteFilterRule,
     createSchedule: store.createSchedule,
     updateSchedule: store.updateSchedule,
     renewSchedule: store.renewSchedule,

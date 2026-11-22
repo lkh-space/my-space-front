@@ -217,4 +217,97 @@ describe('GuestSandboxStore (FE-005, ADR-0007)', () => {
     store.setNotificationRead('srv-noti-1', false);
     expect(store.getSnapshot().notifications[0].isRead).toBe(false);
   });
+
+  it('피드 출처 등록/중지/삭제(소속 글 연쇄 삭제), 키워드 필터 규칙 CRUD 및 FeedsSample 하이드레이션을 지원한다', () => {
+    const store = createGuestSandboxStore(true);
+
+    const addedSource = store.addFeedSource(
+      'https://tech.example.invalid/rss.xml',
+      '기술 블로그',
+    );
+    expect(
+      store.getSnapshot().feeds.some((f) => f.id === addedSource.id),
+    ).toBe(true);
+
+    const paused = store.toggleFeedSourceActive(addedSource.id, false);
+    expect(paused?.status).toBe('PAUSED');
+
+    const rule = store.createFilterRule({
+      keyword: 'TypeScript',
+      ruleType: 'INCLUDE',
+      weight: 9,
+      isActive: true,
+    });
+    expect(
+      store.getSnapshot().filterRules.some((r) => r.id === rule.id),
+    ).toBe(true);
+
+    const updatedRule = store.updateFilterRule(rule.id, {
+      keyword: 'TypeScript',
+      ruleType: 'EXCLUDE',
+      weight: 5,
+      isActive: true,
+    });
+    // EXCLUDE 전환 시 weight는 0으로 강제
+    expect(updatedRule?.weight).toBe(0);
+
+    store.deleteFilterRule(rule.id);
+    expect(
+      store.getSnapshot().filterRules.some((r) => r.id === rule.id),
+    ).toBe(false);
+
+    // FeedsSample 하이드레이션 후 출처 삭제 시 소속 아티클도 함께 삭제
+    store.applyServerSample('feeds', {
+      space: 'feeds',
+      sampleVersion: 'srv-feeds-v2',
+      data: {
+        sources: [
+          {
+            id: 'srv-src-1',
+            url: 'https://srv.invalid/rss.xml',
+            title: '서버 샘플 피드',
+            status: 'ACTIVE',
+            lastSuccessAt: '2026-11-22T09:00:00.000Z',
+          },
+        ],
+        items: [
+          {
+            id: 'srv-fi-1',
+            sourceId: 'srv-src-1',
+            title: '서버 샘플 아티클 1',
+            url: 'https://srv.invalid/1',
+            summary: '요약',
+            content: '본문 내용',
+            contentStatus: 'EXTRACTED',
+            classification: 'PRIORITY',
+            score: 7,
+            isRead: false,
+            isStarred: false,
+            collectedAt: '2026-11-22T09:00:00.000Z',
+            matchedKeywords: ['pwa'],
+          },
+        ],
+        rules: [
+          {
+            id: 'srv-rule-1',
+            keyword: 'pwa',
+            ruleType: 'INCLUDE',
+            weight: 7,
+            isActive: true,
+          },
+        ],
+      },
+    });
+
+    expect(store.getSnapshot().feedItems).toHaveLength(1);
+    const readCount = store.markFilteredFeedsAsRead(
+      (item) => item.sourceId === 'srv-src-1',
+    );
+    expect(readCount).toBe(1);
+    expect(store.getSnapshot().feedItems[0].isRead).toBe(true);
+
+    store.deleteFeedSource('srv-src-1');
+    expect(store.getSnapshot().feeds).toHaveLength(0);
+    expect(store.getSnapshot().feedItems).toHaveLength(0);
+  });
 });

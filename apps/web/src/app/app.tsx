@@ -49,12 +49,10 @@ const ImageResizeToolPage = lazy(
 const ImageConvertToolPage = lazy(
   () => import('../pages/tools/images/ImageConvertToolPage'),
 );
-const PlaceholderPage = lazy(
-  () => import('../pages/placeholder/PlaceholderPage'),
-);
 const NotificationsPage = lazy(
   () => import('../pages/notifications/NotificationsPage'),
 );
+const FeedsPage = lazy(() => import('../pages/feeds/FeedsPage'));
 const SchedulesPage = lazy(() => import('../pages/schedules/SchedulesPage'));
 const GuestLandingPage = lazy(
   () => import('../pages/guest/GuestLandingPage'),
@@ -156,14 +154,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="spaces/feeds/*"
-              element={withPersonalGuard(
-                <PlaceholderPage
-                  screenId="SCR-020"
-                  title="피드 리더"
-                  description="관심 RSS 아티클을 읽고 키워드 필터 및 소스 구독을 관리합니다."
-                  icon="rss_feed"
-                />,
-              )}
+              element={withPersonalGuard(<FeedsPage />)}
             />
             <Route
               path="spaces/schedules/*"
