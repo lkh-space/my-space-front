@@ -1,0 +1,249 @@
+/* ==========================================================================
+   Image EXIF Inspector & Remover Styles (SCR-056 · DESIGN.md v1.2.1)
+   ========================================================================== */
+
+.exif-tool-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.exif-tool-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.exif-tool-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exif-tool-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.exif-tool-title {
+  font-size: var(--text-headline-md);
+  line-height: var(--leading-headline-md);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.exif-tool-subtitle {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-secondary);
+}
+
+.exif-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.exif-two-col {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.3fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.exif-panel {
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.exif-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.exif-panel-title {
+  font-size: var(--text-title-md);
+  line-height: var(--leading-title-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.exif-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.exif-file-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-surface-panel);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.exif-file-card.is-selected {
+  border-color: var(--color-action-primary);
+  background-color: var(--color-surface-active);
+}
+
+.exif-file-card.is-error {
+  border-color: var(--color-status-danger);
+  background-color: var(--color-status-danger-bg);
+}
+
+.exif-file-select-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+}
+
+.exif-file-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exif-file-meta {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.exif-file-badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.exif-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+
+.exif-summary-card {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exif-summary-label {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.exif-summary-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.exif-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.exif-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.exif-table th,
+.exif-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  text-align: left;
+  color: var(--color-text-primary);
+}
+
+.exif-table thead th {
+  background-color: var(--color-surface-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.exif-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.exif-table tr.is-sensitive {
+  background-color: var(--color-status-danger-bg);
+}
+
+.exif-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.exif-segment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.exif-gps-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 1024px) {
+  .exif-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .exif-panel {
+    padding: var(--space-4);
+  }
+}

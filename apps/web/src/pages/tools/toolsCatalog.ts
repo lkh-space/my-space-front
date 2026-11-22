@@ -84,7 +84,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '브라우저 로컬 변환',
     offlineSupported: true,
     keywords: ['markdown', 'md', 'html', 'pdf', '마크다운', '변환'],
-    status: 'planned',
+    status: 'ready',
   },
 
   // 2. 이미지 도구
@@ -142,7 +142,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     processingScope: '100% 브라우저 로컬',
     offlineSupported: true,
     keywords: ['exif', 'gps', '메타데이터', '개인정보', '제거'],
-    status: 'planned',
+    status: 'ready',
   },
 
   // 3. 개발 도구

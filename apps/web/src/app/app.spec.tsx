@@ -219,6 +219,36 @@ describe('App', () => {
       expect(screen.getByText('최소 송금 정산 플랜')).toBeTruthy();
     });
 
+    it('/tools/documents/markdown이 마크다운 변환 실기능 페이지로 렌더링되어야 한다', async () => {
+      renderApp(['/tools/documents/markdown']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: '마크다운 변환' }),
+          ).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(
+        screen.getByRole('button', { name: 'HTML 다운로드' }),
+      ).toBeTruthy();
+    }, 15000);
+
+    it('/tools/images/exif가 EXIF 조회·제거 실기능 페이지로 렌더링되어야 한다', async () => {
+      renderApp(['/tools/images/exif']);
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole('heading', { name: 'EXIF 조회·제거' }),
+          ).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(
+        screen.getAllByRole('button', { name: '샘플 JPEG로 체험' }).length,
+      ).toBeGreaterThan(0);
+    }, 15000);
+
     it('/guest 접속 시 사이드바 없는 단독 체험 안내 셸(SCR-090)이 렌더링되어야 한다', async () => {
       renderApp(['/guest'], mockGuestUser);
 

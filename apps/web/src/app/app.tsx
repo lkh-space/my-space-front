@@ -33,6 +33,12 @@ const UnitPriceToolPage = lazy(
 const DateBusinessToolPage = lazy(
   () => import('../pages/tools/calc/DateBusinessToolPage'),
 );
+const MarkdownConvertToolPage = lazy(
+  () => import('../pages/tools/documents/MarkdownConvertToolPage'),
+);
+const ImageExifToolPage = lazy(
+  () => import('../pages/tools/images/ImageExifToolPage'),
+);
 const PlaceholderPage = lazy(
   () => import('../pages/placeholder/PlaceholderPage'),
 );
@@ -186,14 +192,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="tools/documents/markdown"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-052"
-                  title="마크다운 변환"
-                  description="일회성 .md 파일이나 텍스트를 PDF 및 HTML 문서로 변환합니다."
-                  icon="article"
-                />,
-              )}
+              element={withSuspense(<MarkdownConvertToolPage />)}
             />
 
             {/* 이미지 도구 (SCR-053 ~ SCR-056) */}
@@ -232,14 +231,7 @@ export function App({ initialUser }: AppProps = {}) {
             />
             <Route
               path="tools/images/exif"
-              element={withSuspense(
-                <PlaceholderPage
-                  screenId="SCR-056"
-                  title="EXIF 조회·제거"
-                  description="GPS 위치 및 촬영 카메라 메타데이터를 확인하고 개인정보를 일괄 제거합니다."
-                  icon="privacy_tip"
-                />,
-              )}
+              element={withSuspense(<ImageExifToolPage />)}
             />
 
             {/* 개발 도구 (SCR-057 ~ SCR-061) */}
