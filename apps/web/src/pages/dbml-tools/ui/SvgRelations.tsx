@@ -39,17 +39,27 @@ export const SvgRelations: React.FC<SvgRelationsProps> = React.memo(({ connector
         </linearGradient>
       </defs>
 
-      {connectors.map((conn) => (
-        <path
-          key={conn.id}
-          d={conn.d}
-          fill="none"
-          stroke="url(#erd-line-grad)"
-          strokeWidth="1.5"
-          strokeDasharray="4,4"
-          markerEnd="url(#erd-arrow)"
-        />
-      ))}
+      {connectors.map((conn) => {
+        const strokeDasharray =
+          conn.relationKind === 'reference'
+            ? undefined
+            : conn.relationKind === 'embedded'
+              ? '5,4'
+              : '4,4';
+
+        return (
+          <path
+            key={conn.id}
+            d={conn.d}
+            fill="none"
+            stroke="url(#erd-line-grad)"
+            strokeWidth="1.5"
+            strokeDasharray={strokeDasharray}
+            data-relation-kind={conn.relationKind ?? 'fk'}
+            markerEnd="url(#erd-arrow)"
+          />
+        );
+      })}
     </svg>
   );
 });

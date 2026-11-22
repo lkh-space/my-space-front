@@ -1,4 +1,4 @@
-import { RelationshipEdge, TableEntity } from './types';
+import { RelationKind, RelationshipEdge, TableEntity } from './types';
 
 export interface LayoutedTable extends TableEntity {
   x: number;
@@ -15,6 +15,7 @@ export interface ConnectorPath {
   targetColumn: string;
   d: string;
   relationType: string;
+  relationKind?: RelationKind;
 }
 
 const CARD_WIDTH = 256;
@@ -28,7 +29,7 @@ const ROW_HEIGHT = 37;
  */
 export function calculateConnectors(
   tables: LayoutedTable[],
-  relationships: Array<Pick<ConnectorPath, 'id' | 'sourceTable' | 'sourceColumn' | 'targetTable' | 'targetColumn' | 'relationType'>>,
+  relationships: Array<Pick<ConnectorPath, 'id' | 'sourceTable' | 'sourceColumn' | 'targetTable' | 'targetColumn' | 'relationType' | 'relationKind'>>,
 ): ConnectorPath[] {
   const tableMap = new Map<string, LayoutedTable>();
   tables.forEach((t) => tableMap.set(t.name, t));
@@ -87,6 +88,7 @@ export function calculateConnectors(
       targetColumn: rel.targetColumn,
       d,
       relationType: rel.relationType,
+      relationKind: rel.relationKind,
     });
   });
 
@@ -128,8 +130,13 @@ export function calculateErdLayout(
     tables.forEach((t) => inDegree.set(t.name, 0));
 
     relationships.forEach((rel) => {
-      // sourceTable이 targetTable을 참조 (sourceTable -> targetTable)
-      // 따라서 targetTable이 부모(Level 0), sourceTable이 자식(Level 1)
+      if (rel.relationKind === 'embedded') {
+        // 내포 관계: 부모(sourceTable)가 왼쪽, 내포 서브도큐먼트(targetTable)가 오른쪽
+        const current = inDegree.get(rel.targetTable) || 0;
+        inDegree.set(rel.targetTable, current + 1);
+        return;
+      }
+      // FK / 외부 참조: targetTable이 부모(Level 0), sourceTable이 자식(Level 1)
       const current = inDegree.get(rel.sourceTable) || 0;
       inDegree.set(rel.sourceTable, current + 1);
     });

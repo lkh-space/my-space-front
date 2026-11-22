@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { DBML_STORAGE_KEY, DbmlToolsPage } from './DbmlToolsPage';
+import { NOSQL_STORAGE_KEY } from './model/nosqlSchemaParser';
 
 describe('DbmlToolsPage', () => {
   beforeEach(() => {
@@ -169,5 +170,41 @@ describe('DbmlToolsPage', () => {
     // 복원된 inventory 테이블이 렌더링되어야 함
     expect(screen.getAllByText('inventory').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('sku').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('NoSQL 모드 전환 시 컬렉션·서브도큐먼트 추론, 관계 범례, 텍스트 요약 및 TypeScript 변환 모달을 지원해야 한다', async () => {
+    render(<DbmlToolsPage />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'NoSQL (JSON·YAML)' }));
+
+    expect(screen.getByText('점선: 내포(Embedded)')).toBeTruthy();
+    expect(screen.getByText('실선: 참조(Reference)')).toBeTruthy();
+    expect(screen.getAllByText('orders').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('orders.items').length).toBeGreaterThanOrEqual(1);
+
+    // 텍스트 대안 토글 확인
+    fireEvent.click(screen.getByRole('button', { name: '텍스트 요약' }));
+    expect(
+      screen.getByRole('region', { name: '스키마 텍스트 요약' }),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByText('서브도큐먼트').length,
+    ).toBeGreaterThanOrEqual(2);
+
+    // Execute Task 클릭 시 TypeScript 코드 생성 모달 확인
+    fireEvent.click(screen.getByText('Execute Task'));
+    expect(
+      await screen.findByText('Generated TypeScript Interfaces'),
+    ).toBeTruthy();
+  });
+
+  it('NoSQL 모드에서 문법 오류가 있어도 캔버스에는 직전 유효 스키마 카드가 유지되어야 한다', () => {
+    localStorage.setItem(NOSQL_STORAGE_KEY, '{ invalid json syntax');
+    render(<DbmlToolsPage />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'NoSQL (JSON·YAML)' }));
+
+    expect(screen.getByText('Parsing Warning')).toBeTruthy();
+    expect(screen.getAllByText('orders').length).toBeGreaterThanOrEqual(1);
   });
 });

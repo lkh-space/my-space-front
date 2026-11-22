@@ -1,9 +1,16 @@
 import React from 'react';
-import { SqlDialect } from '../model/types';
+import {
+  NosqlExportTarget,
+  SchemaToolMode,
+  SqlDialect,
+} from '../model/types';
 
 interface DbmlHeaderProps {
   dialect: SqlDialect;
   onDialectChange: (dialect: SqlDialect) => void;
+  schemaMode?: SchemaToolMode;
+  nosqlExportTarget?: NosqlExportTarget;
+  onNosqlExportTargetChange?: (target: NosqlExportTarget) => void;
   onLoadExample: () => void;
   onImportSchema?: () => void;
   onCopySchema: () => void;
@@ -19,6 +26,9 @@ interface DbmlHeaderProps {
 export const DbmlHeader: React.FC<DbmlHeaderProps> = ({
   dialect,
   onDialectChange,
+  schemaMode = 'rdb',
+  nosqlExportTarget = 'typescript',
+  onNosqlExportTargetChange,
   onLoadExample,
   onImportSchema,
   onCopySchema,
@@ -32,26 +42,43 @@ export const DbmlHeader: React.FC<DbmlHeaderProps> = ({
 }) => {
   return (
     <div className="dbml-toolbar">
-      {/* Left: Breadcrumbs & Dialect Selector */}
+      {/* Left: Breadcrumbs & Dialect / Target Selector */}
       <div className="dbml-toolbar-left">
         <div className="dbml-breadcrumb">
           <span>Workspace</span>
           <span className="dbml-divider" style={{ width: '1px', height: '12px' }} />
-          <span className="dbml-breadcrumb-active">DBML Utility</span>
+          <span className="dbml-breadcrumb-active">
+            {schemaMode === 'nosql' ? 'NoSQL Schema Utility' : 'DBML Utility'}
+          </span>
         </div>
         <span className="dbml-divider" />
         <div>
-          <select
-            value={dialect}
-            onChange={(e) => onDialectChange(e.target.value as SqlDialect)}
-            className="dbml-dialect-select"
-            aria-label="Target SQL Dialect"
-          >
-            <option value="postgres">postgres::v16</option>
-            <option value="mysql">mysql::v8.0</option>
-            <option value="sqlite">sqlite::v3.42</option>
-            <option value="mssql">mssql::v2022</option>
-          </select>
+          {schemaMode === 'nosql' && onNosqlExportTargetChange ? (
+            <select
+              value={nosqlExportTarget}
+              onChange={(e) =>
+                onNosqlExportTargetChange(e.target.value as NosqlExportTarget)
+              }
+              className="dbml-dialect-select"
+              aria-label="NoSQL 스키마 변환 대상 선택"
+            >
+              <option value="typescript">TypeScript Interfaces</option>
+              <option value="json-schema">JSON Schema (Draft-07)</option>
+              <option value="dbml">DBML 변환</option>
+            </select>
+          ) : (
+            <select
+              value={dialect}
+              onChange={(e) => onDialectChange(e.target.value as SqlDialect)}
+              className="dbml-dialect-select"
+              aria-label="Target SQL Dialect"
+            >
+              <option value="postgres">postgres::v16</option>
+              <option value="mysql">mysql::v8.0</option>
+              <option value="sqlite">sqlite::v3.42</option>
+              <option value="mssql">mssql::v2022</option>
+            </select>
+          )}
         </div>
       </div>
 
@@ -60,7 +87,11 @@ export const DbmlHeader: React.FC<DbmlHeaderProps> = ({
         <button
           onClick={onLoadExample}
           className="dbml-btn"
-          title="기본 샘플 스키마 불러오기"
+          title={
+            schemaMode === 'nosql'
+              ? 'NoSQL JSON 예제 스키마 불러오기'
+              : '기본 샘플 스키마 불러오기'
+          }
         >
           <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>auto_stories</span>
           <span>Load Example</span>
@@ -101,10 +132,14 @@ export const DbmlHeader: React.FC<DbmlHeaderProps> = ({
           <button
             onClick={onExportDbml}
             className="dbml-btn"
-            title="schema.dbml 파일 다운로드"
+            title={
+              schemaMode === 'nosql'
+                ? 'schema.json 파일 다운로드'
+                : 'schema.dbml 파일 다운로드'
+            }
           >
             <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>file_download</span>
-            <span>Export DBML</span>
+            <span>{schemaMode === 'nosql' ? 'Export JSON' : 'Export DBML'}</span>
           </button>
         )}
 
@@ -134,7 +169,11 @@ export const DbmlHeader: React.FC<DbmlHeaderProps> = ({
           onClick={onExecuteConvert}
           disabled={isConverting}
           className="dbml-btn dbml-btn-primary"
-          title="선택한 Dialect의 SQL DDL로 변환"
+          title={
+            schemaMode === 'nosql'
+              ? '선택한 포맷(TypeScript/JSON Schema/DBML)으로 변환'
+              : '선택한 Dialect의 SQL DDL로 변환'
+          }
         >
           <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>
             {isConverting ? 'sync' : 'play_arrow'}

@@ -55,6 +55,9 @@ export const TableCard: React.FC<TableCardProps> = React.memo(({
         <div className="erd-card-title-group">
           <span className={`erd-card-dot ${getHeaderDotColor(table.name)}`} />
           <span className="erd-card-title">{table.name}</span>
+          {table.entityKind === 'subdocument' && (
+            <span className="erd-card-subdoc-tag">subdoc</span>
+          )}
         </div>
         <span className="erd-card-badge">{table.fields.length} fields</span>
       </div>
@@ -92,7 +95,11 @@ export const TableCard: React.FC<TableCardProps> = React.memo(({
                 {field.pk && <span className="badge-pk">PK</span>}
                 {field.ref && (
                   <span className="badge-fk">
-                    FK &gt; {field.ref.targetTable}.{field.ref.targetColumn}
+                    {field.ref.relationKind === 'embedded'
+                      ? `EMB > ${field.ref.targetTable}`
+                      : field.ref.relationKind === 'reference'
+                        ? `REF > ${field.ref.targetTable}.${field.ref.targetColumn}`
+                        : `FK > ${field.ref.targetTable}.${field.ref.targetColumn}`}
                   </span>
                 )}
                 {field.unique && !field.pk && <span className="badge-uniq">UNIQ</span>}

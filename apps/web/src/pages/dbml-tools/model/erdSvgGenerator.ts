@@ -146,6 +146,13 @@ export function generateErdSvg(
   // 3. 관계선(Connectors) 마크업 생성
   const connectorElements = connectors
     .map((conn) => {
+      const dashAttr =
+        conn.relationKind === 'reference'
+          ? ''
+          : conn.relationKind === 'embedded'
+            ? 'stroke-dasharray="5,4"'
+            : 'stroke-dasharray="4,4"';
+
       return `
         <path
           id="rel-${escapeXml(conn.id)}"
@@ -153,7 +160,7 @@ export function generateErdSvg(
           fill="none"
           stroke="url(#erd-svg-line-grad)"
           stroke-width="1.8"
-          stroke-dasharray="4,4"
+          ${dashAttr}
           marker-end="url(#erd-svg-arrow)"
         />
       `;

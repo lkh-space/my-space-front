@@ -76,6 +76,8 @@ interface DbmlEditorPanelProps {
   onChange: (val: string) => void;
   parsedSchema: ParsedSchema;
   isSqlMode?: boolean;
+  isNosqlMode?: boolean;
+  editorFileLabel?: string;
   onToggleMode?: () => void;
   onSave?: () => void;
 }
@@ -85,6 +87,8 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
   onChange,
   parsedSchema,
   isSqlMode,
+  isNosqlMode,
+  editorFileLabel,
   onToggleMode,
   onSave,
 }) => {
@@ -125,6 +129,9 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
     if (lineWrap) {
       exts.push(EditorView.lineWrapping);
     }
+    if (isNosqlMode) {
+      return exts;
+    }
     if (isSqlMode) {
       exts.push(sql());
     } else {
@@ -137,7 +144,11 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
       );
     }
     return exts;
-  }, [editorKeymapExtension, lineWrap, isSqlMode, schemaMap]);
+  }, [editorKeymapExtension, lineWrap, isNosqlMode, isSqlMode, schemaMap]);
+
+  const displayLabel =
+    editorFileLabel ??
+    (isNosqlMode ? 'nosql-sample.json / .yaml' : isSqlMode ? 'schema.sql' : 'schema.dbml');
 
   return (
     <section className="dbml-editor-section">
@@ -145,7 +156,7 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
       <div className="dbml-pane-header">
         <div className="dbml-pane-title">
           <span className="material-symbols-outlined icon">code</span>
-          <span>{isSqlMode ? 'schema.sql' : 'schema.dbml'}</span>
+          <span>{displayLabel}</span>
           <span className="dbml-pane-subtitle">(read/write)</span>
         </div>
 
@@ -210,7 +221,11 @@ export const DbmlEditorPanel: React.FC<DbmlEditorPanelProps> = ({
           )}
           <span style={{ color: 'var(--outline-variant)' }}>|</span>
           <span style={{ color: 'var(--on-surface-variant)', fontSize: '11px' }}>
-            {parsedSchema.tables.length} tables, {parsedSchema.relationships.length} foreign keys detected
+            {!parsedSchema.isValid && parsedSchema.errorMessage
+              ? parsedSchema.errorMessage
+              : isNosqlMode
+                ? `${parsedSchema.tables.length} collections/subdocs, ${parsedSchema.relationships.length} relations inferred`
+                : `${parsedSchema.tables.length} tables, ${parsedSchema.relationships.length} foreign keys detected`}
           </span>
         </div>
 

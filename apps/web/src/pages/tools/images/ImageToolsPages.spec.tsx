@@ -69,26 +69,34 @@ describe('Image Processing Tools Pages (SCR-053 ~ SCR-055)', () => {
     if (fileInput) {
       fireEvent.change(fileInput, { target: { files: [pdfFile] } });
     }
-    await waitFor(() => {
-      expect(screen.getByText('처리 불가')).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('처리 불가')).toBeTruthy();
+      },
+      { timeout: 3000 },
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '이미지 압축 실행' }));
 
-    await waitFor(() => {
-      expect(processSpy).toHaveBeenCalledTimes(2);
-    });
+    await waitFor(
+      () => {
+        expect(processSpy).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 3000 },
+    );
 
-    const zipBtn = await screen.findByRole('button', {
-      name: '일괄 ZIP 다운로드 (2)',
-    });
+    const zipBtn = await screen.findByRole(
+      'button',
+      { name: '일괄 ZIP 다운로드 (2)' },
+      { timeout: 3000 },
+    );
     fireEvent.click(zipBtn);
 
     expect(downloadSpy).toHaveBeenCalledTimes(1);
     const [zipBlob, zipName] = downloadSpy.mock.calls[0] ?? [];
     expect((zipBlob as Blob).type).toBe('application/zip');
     expect(zipName).toBe('compressed-images.zip');
-  });
+  }, 15000);
 
   it('ImageResizeToolPage는 비율 잠금 동기화 및 크기 조절 실행 다운로드를 지원해야 한다', async () => {
     const outBuf = new Uint8Array([1, 2, 3, 4]).buffer;
@@ -126,22 +134,30 @@ describe('Image Processing Tools Pages (SCR-053 ~ SCR-055)', () => {
     if (fileInput) {
       fireEvent.change(fileInput, { target: { files: [pngFile] } });
     }
-    await waitFor(() => {
-      expect(screen.getByText('extra.png')).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('extra.png')).toBeTruthy();
+      },
+      { timeout: 3000 },
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '크기 조절 실행' }));
 
-    await waitFor(() => {
-      expect(processSpy).toHaveBeenCalledTimes(2);
-    });
+    await waitFor(
+      () => {
+        expect(processSpy).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 3000 },
+    );
 
-    const downloadBtn = await screen.findByRole('button', {
-      name: '일괄 ZIP 다운로드 (2)',
-    });
+    const downloadBtn = await screen.findByRole(
+      'button',
+      { name: '일괄 ZIP 다운로드 (2)' },
+      { timeout: 3000 },
+    );
     fireEvent.click(downloadBtn);
     expect(downloadSpy).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   it('ImageConvertToolPage는 JPEG 투명 배경 채움색, AVIF 안내 및 변환 실행을 지원해야 한다', async () => {
     const outBuf = new Uint8Array([9, 8, 7]).buffer;

@@ -110,4 +110,39 @@ describe('erdSvgGenerator', () => {
     expect(svg).toContain('varchar&amp;num');
     expect(svg).not.toContain('<1>');
   });
+
+  it('NoSQL embedded(점선)와 reference(실선) 관계선의 stroke-dasharray 스타일을 구분해야 한다', () => {
+    const nosqlConnectors: ConnectorPath[] = [
+      {
+        id: 'emb-1',
+        sourceTable: 'posts',
+        sourceColumn: 'title',
+        targetTable: 'users',
+        targetColumn: 'id',
+        d: 'M 360 100 C 300 100, 310 60, 296 60',
+        relationType: '-',
+        relationKind: 'embedded',
+      },
+      {
+        id: 'ref-1',
+        sourceTable: 'posts',
+        sourceColumn: 'user_id',
+        targetTable: 'users',
+        targetColumn: 'id',
+        d: 'M 360 120 C 300 120, 310 60, 296 60',
+        relationType: '>',
+        relationKind: 'reference',
+      },
+    ];
+
+    const svg = generateErdSvg(sampleTables, nosqlConnectors);
+    expect(svg).toContain('id="rel-emb-1"');
+    expect(svg).toContain('stroke-dasharray="5,4"');
+    expect(svg).toContain('id="rel-ref-1"');
+
+    // 실선(reference) path 태그 구간에는 stroke-dasharray가 없어야 함
+    const refPathMatch = svg.match(/<path\s+id="rel-ref-1"[\s\S]*?\/>/);
+    expect(refPathMatch?.[0]).toBeTruthy();
+    expect(refPathMatch?.[0]).not.toContain('stroke-dasharray');
+  });
 });

@@ -25,6 +25,7 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [showTextSummary, setShowTextSummary] = useState(false);
   const dragStart = useRef({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -200,8 +201,18 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
           </div>
         </div>
 
-        {/* Right: Zoom & Fit Controls */}
+        {/* Right: Zoom, Text Alternative & Fit Controls */}
         <div className="dbml-zoom-controls">
+          <button
+            type="button"
+            onClick={() => setShowTextSummary((prev) => !prev)}
+            className={`dbml-layout-btn ${showTextSummary ? 'active' : ''}`}
+            aria-pressed={showTextSummary}
+            title="스크린 리더 및 모바일 접근성을 위한 스키마 텍스트 요약 보기"
+          >
+            텍스트 요약
+          </button>
+
           <div className="dbml-zoom-group">
             <button
               onClick={handleZoomOut}
@@ -288,6 +299,72 @@ export const ErdCanvas: React.FC<ErdCanvasProps> = ({
             <span>Unique</span>
           </div>
         </div>
+
+        {showTextSummary && (
+          <div
+            className="erd-text-summary-panel"
+            role="region"
+            aria-label="스키마 텍스트 요약"
+          >
+            <div className="erd-text-summary-header">
+              <strong>스키마 구조 텍스트 요약 ({effectiveTables.length}개)</strong>
+              <button
+                type="button"
+                className="dbml-btn"
+                onClick={() => setShowTextSummary(false)}
+              >
+                닫기
+              </button>
+            </div>
+            <table className="erd-text-summary-table">
+              <thead>
+                <tr>
+                  <th>엔티티</th>
+                  <th>구분</th>
+                  <th>필드 및 타입</th>
+                  <th>연결 관계</th>
+                </tr>
+              </thead>
+              <tbody>
+                {effectiveTables.map((t) => {
+                  const relatedEdges = effectiveConnectors.filter(
+                    (c) => c.sourceTable === t.name || c.targetTable === t.name,
+                  );
+                  return (
+                    <tr key={t.name}>
+                      <td>{t.name}</td>
+                      <td>
+                        {t.entityKind === 'subdocument'
+                          ? '서브도큐먼트'
+                          : t.entityKind === 'collection'
+                            ? '컬렉션'
+                            : '테이블'}
+                      </td>
+                      <td>
+                        {t.fields
+                          .map((f) => `${f.name}: ${f.type}`)
+                          .join(', ')}
+                      </td>
+                      <td>
+                        {relatedEdges
+                          .map((rel) => {
+                            const kindText =
+                              rel.relationKind === 'embedded'
+                                ? '내포(점선)'
+                                : rel.relationKind === 'reference'
+                                  ? '참조(실선)'
+                                  : 'FK';
+                            return `[${kindText}] ${rel.sourceTable}.${rel.sourceColumn} → ${rel.targetTable}.${rel.targetColumn}`;
+                          })
+                          .join(', ') || '없음'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Canvas Meta Footer */}

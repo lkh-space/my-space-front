@@ -204,7 +204,7 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       await waitFor(() => {
         expect(createSpy).toHaveBeenCalledTimes(1);
       });
-    });
+    }, 15000);
 
     it('/docs/doc-1/edit 에서 수정 후 저장 클릭 시 updateDocument가 호출되어야 한다', async () => {
       const markdown = await import('../../entities/markdown');

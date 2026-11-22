@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildProcessedImageFilename,
   calculateTargetDimensions,
@@ -81,14 +81,33 @@ export const ImageResizeToolPage: React.FC = () => {
   const [quality, setQuality] = useState(90);
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
 
-  // 언마운트 시 Object URL 누수 방지
+  const createdUrlsRef = useRef<Set<string>>(new Set());
+
+  const createTrackedPreviewUrl = (buffer: ArrayBuffer, mime: string): string | null => {
+    const url = createSafeObjectUrl(buffer, mime);
+    if (url) {
+      createdUrlsRef.current.add(url);
+    }
+    return url;
+  };
+
+  const revokeTrackedPreviewUrl = (url: string | null) => {
+    if (url) {
+      createdUrlsRef.current.delete(url);
+      revokeSafeObjectUrl(url);
+    }
+  };
+
+  // 언마운트 시에만 생성된 미리보기 Object URL 일괄 해제
   useEffect(() => {
+    const urls = createdUrlsRef.current;
     return () => {
-      for (const item of items) {
-        revokeSafeObjectUrl(item.previewUrl);
+      for (const url of urls) {
+        revokeSafeObjectUrl(url);
       }
+      urls.clear();
     };
-  }, [items]);
+  }, []);
 
   const validItems = useMemo(
     () => items.filter((item) => !item.validationError && item.sourceFormat),
@@ -150,7 +169,7 @@ export const ImageResizeToolPage: React.FC = () => {
         }
 
         const dims = await readImageDimensions(buffer, validation.format);
-        const previewUrl = createSafeObjectUrl(
+        const previewUrl = createTrackedPreviewUrl(
           buffer,
           `image/${validation.format}`,
         );
@@ -222,7 +241,7 @@ export const ImageResizeToolPage: React.FC = () => {
       sourceFormat: 'png',
       width: 16,
       height: 16,
-      previewUrl: createSafeObjectUrl(buffer, 'image/png'),
+      previewUrl: createTrackedPreviewUrl(buffer, 'image/png'),
       validationError: null,
       status: 'idle',
       progress: 0,
@@ -257,7 +276,7 @@ export const ImageResizeToolPage: React.FC = () => {
   const handleRemoveItem = (id: string) => {
     setItems((prev) => {
       const target = prev.find((i) => i.id === id);
-      revokeSafeObjectUrl(target?.previewUrl ?? null);
+      revokeTrackedPreviewUrl(target?.previewUrl ?? null);
       return prev.filter((i) => i.id !== id);
     });
     if (selectedId === id) {
@@ -458,7 +477,7 @@ export const ImageResizeToolPage: React.FC = () => {
               variant="ghost"
               size="sm"
               onClick={() => {
-                for (const item of items) revokeSafeObjectUrl(item.previewUrl);
+                for (const item of items) revokeTrackedPreviewUrl(item.previewUrl);
                 setItems([]);
                 setSelectedId(null);
               }}

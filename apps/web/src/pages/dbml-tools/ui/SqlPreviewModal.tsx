@@ -9,6 +9,10 @@ interface SqlPreviewModalProps {
   sqlContent: string;
   dialect: SqlDialect;
   fromFallback?: boolean;
+  customTitle?: string;
+  customFilename?: string;
+  copyButtonLabel?: string;
+  downloadButtonLabel?: string;
 }
 
 export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
@@ -17,6 +21,10 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
   sqlContent,
   dialect,
   fromFallback,
+  customTitle,
+  customFilename,
+  copyButtonLabel,
+  downloadButtonLabel,
 }) => {
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,7 +57,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `schema-${dialect}.sql`;
+    link.download = customFilename ?? `schema-${dialect}.sql`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -63,7 +71,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
             <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--primary)' }}>
               database
             </span>
-            <span>Generated SQL DDL ({dialect.toUpperCase()})</span>
+            <span>{customTitle ?? `Generated SQL DDL (${dialect.toUpperCase()})`}</span>
             {fromFallback && (
               <span
                 style={{
@@ -121,7 +129,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
               <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>
                 {copied ? 'check' : 'content_copy'}
               </span>
-              <span>{copied ? 'Copied!' : 'Copy SQL'}</span>
+              <span>{copied ? 'Copied!' : (copyButtonLabel ?? 'Copy SQL')}</span>
             </button>
 
             <button
@@ -129,7 +137,7 @@ export const SqlPreviewModal: React.FC<SqlPreviewModalProps> = ({
               className="dbml-btn dbml-btn-primary"
             >
               <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>download</span>
-              <span>Download .sql</span>
+              <span>{downloadButtonLabel ?? 'Download .sql'}</span>
             </button>
           </div>
         </div>

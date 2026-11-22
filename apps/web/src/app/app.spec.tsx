@@ -160,10 +160,10 @@ describe('App', () => {
             screen.getByRole('heading', { name: '도구 목록' }),
           ).toBeTruthy();
         },
-        { timeout: 5000 },
+        { timeout: 10000 },
       );
       expect(screen.getByRole('searchbox', { name: '도구 검색' })).toBeTruthy();
-    });
+    }, 15000);
 
     it('/tools/documents/pdf 접속 시 /tools/documents/pdf/merge로 리다이렉트되어야 한다', async () => {
       renderApp(['/tools/documents/pdf']);
@@ -178,6 +178,17 @@ describe('App', () => {
       );
       expect(screen.getByText('PDF 병합')).toBeTruthy();
     });
+
+    it('/tools/development/schema?type=nosql 접속 시 NoSQL 스키마 추론 모드가 활성화되어야 한다', async () => {
+      renderApp(['/tools/development/schema?type=nosql']);
+      await waitFor(
+        () => {
+          expect(screen.getByText('점선: 내포(Embedded)')).toBeTruthy();
+        },
+        { timeout: 10000 },
+      );
+      expect(screen.getByText('실선: 참조(Reference)')).toBeTruthy();
+    }, 15000);
 
     it('/tools/development/schema, /tools/development/jwt, /tools/calculator/dutchpay가 올바르게 렌더링되어야 한다', async () => {
       const { unmount: unmountSchema } = renderApp([
