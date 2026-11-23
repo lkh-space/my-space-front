@@ -295,4 +295,48 @@ describe('FE-008 인증·권한 UI, 401/403 처리 및 세션 격리', () => {
     ).toBeTruthy();
     expect(screen.getByText(/샘플 노트 3건/)).toBeTruthy();
   });
+
+  it('AuthFeedbackLayer는 GUEST 인증 시 storage를 인메모리 모드로 전환하고 세션 초기화 시 최근 작업 이력을 시드로 복원한다', async () => {
+    const {
+      addRecentTask,
+      getRecentTasks,
+      getStoragePersistenceMode,
+      setStoragePersistenceMode,
+      resetInMemoryRecentTasks,
+      INITIAL_TASKS,
+    } = await import('../../shared/utils/storage');
+
+    setStoragePersistenceMode('local');
+    resetInMemoryRecentTasks();
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AuthProvider initialUser={guestUser} initialLoading={false}>
+          <ToastProvider>
+            <AuthFeedbackLayer />
+          </ToastProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(getStoragePersistenceMode()).toBe('memory');
+    });
+
+    addRecentTask({
+      title: 'guest-temp.pdf',
+      type: 'pdf',
+      status: 'COMPLETED',
+      detail: '임시',
+    });
+    expect(getRecentTasks()[0]?.title).toBe('guest-temp.pdf');
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    // GuestNoticeBar의 초기화 동작과 동일하게 리셋 이벤트/정리 실행
+    resetInMemoryRecentTasks();
+    expect(getRecentTasks()).toEqual(INITIAL_TASKS);
+    unmount();
+    setStoragePersistenceMode('local');
+  });
 });

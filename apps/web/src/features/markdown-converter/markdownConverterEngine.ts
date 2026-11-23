@@ -4,10 +4,18 @@
  */
 
 import { Marked } from 'marked';
-import DOMPurify from 'dompurify';
 import katex from 'katex';
 import yaml from 'yaml';
 import { sanitizeFilename, triggerBlobDownload } from '../../shared/api/download';
+import {
+  createPlaceholderToken,
+  createSafeMarkdownRenderer,
+  replaceBlockPlaceholder,
+  sanitizeKatexHtml,
+  sanitizeMarkdownHtml,
+  sanitizeMermaidSource,
+  sanitizeMermaidSvg,
+} from '../../shared/utils/markdownSanitizer';
 
 export interface MermaidBlockSpec {
   id: string;
@@ -149,9 +157,11 @@ function escapeHtml(text: string): string {
 function maskAndExtractBlocks(body: string): {
   masked: string;
   codePlaceholders: string[];
+  mermaidSlots: Array<{ token: string; html: string }>;
   mermaidBlocks: MermaidBlockSpec[];
 } {
   const codePlaceholders: string[] = [];
+  const mermaidSlots: Array<{ token: string; html: string }> = [];
   const mermaidBlocks: MermaidBlockSpec[] = [];
 
   const masked = body.replace(
@@ -160,13 +170,14 @@ function maskAndExtractBlocks(body: string): {
       const mermaidMatch = /^```mermaid[ \t]*\r?\n([\s\S]*?)```$/i.exec(match);
       if (mermaidMatch) {
         const id = `md-mermaid-${mermaidBlocks.length + 1}`;
-        const code = mermaidMatch[1].trim();
+        const code = sanitizeMermaidSource(mermaidMatch[1].trim());
         mermaidBlocks.push({ id, code });
         const slotHtml = `<div class="md-mermaid-slot" data-mermaid-id="${id}"><pre><code>${escapeHtml(
           code,
         )}</code></pre></div>`;
-        const idx = codePlaceholders.push(slotHtml) - 1;
-        return `\n\n@@MD_PROTECTED_BLOCK_${idx}@@\n\n`;
+        const token = createPlaceholderToken('MERMAID', mermaidSlots.length);
+        mermaidSlots.push({ token, html: slotHtml });
+        return `\n\n${token}\n\n`;
       }
 
       const idx = codePlaceholders.push(match) - 1;
@@ -174,16 +185,31 @@ function maskAndExtractBlocks(body: string): {
     },
   );
 
-  return { masked, codePlaceholders, mermaidBlocks };
+  return { masked, codePlaceholders, mermaidSlots, mermaidBlocks };
 }
 
-function renderMathExpressions(maskedText: string): string {
+function renderMathExpressions(maskedText: string): {
+  replaced: string;
+  mathBlocks: Array<{ token: string; html: string }>;
+  mathInlines: Array<{ token: string; html: string }>;
+} {
+  const mathBlocks: Array<{ token: string; html: string }> = [];
+  const mathInlines: Array<{ token: string; html: string }> = [];
+
   let replaced = maskedText.replace(/\$\$([\s\S]+?)\$\$/g, (_, math: string) => {
     try {
-      return `<div class="md-math-block">${katex.renderToString(math.trim(), {
+      const katexHtml = katex.renderToString(math.trim(), {
         displayMode: true,
         throwOnError: false,
-      })}</div>`;
+        strict: 'ignore',
+        trust: false,
+      });
+      const token = createPlaceholderToken('MATHBLOCK', mathBlocks.length);
+      mathBlocks.push({
+        token,
+        html: `<div class="md-math-block">${sanitizeKatexHtml(katexHtml)}</div>`,
+      });
+      return `\n\n${token}\n\n`;
     } catch {
       return `$$${math}$$`;
     }
@@ -191,16 +217,24 @@ function renderMathExpressions(maskedText: string): string {
 
   replaced = replaced.replace(/\$([^$\n]+?)\$/g, (_, math: string) => {
     try {
-      return `<span class="md-math-inline">${katex.renderToString(math.trim(), {
+      const katexHtml = katex.renderToString(math.trim(), {
         displayMode: false,
         throwOnError: false,
-      })}</span>`;
+        strict: 'ignore',
+        trust: false,
+      });
+      const token = createPlaceholderToken('MATHINLINE', mathInlines.length);
+      mathInlines.push({
+        token,
+        html: `<span class="md-math-inline">${sanitizeKatexHtml(katexHtml)}</span>`,
+      });
+      return token;
     } catch {
       return `$${math}$`;
     }
   });
 
-  return replaced;
+  return { replaced, mathBlocks, mathInlines };
 }
 
 /**
@@ -227,9 +261,14 @@ export function renderMarkdownToHtml(markdown: string): MarkdownRenderResult {
     };
   }
 
-  const { masked, codePlaceholders, mermaidBlocks } = maskAndExtractBlocks(body);
-  const withMath = renderMathExpressions(masked);
-  const restored = withMath.replace(
+  const { masked, codePlaceholders, mermaidSlots, mermaidBlocks } =
+    maskAndExtractBlocks(body);
+  const {
+    replaced: withMath,
+    mathBlocks,
+    mathInlines,
+  } = renderMathExpressions(masked);
+  const restoredCode = withMath.replace(
     /@@MD_PROTECTED_BLOCK_(\d+)@@/g,
     (_, idxStr: string) => codePlaceholders[Number(idxStr)] ?? '',
   );
@@ -237,13 +276,21 @@ export function renderMarkdownToHtml(markdown: string): MarkdownRenderResult {
   const parser = new Marked({
     gfm: true,
     breaks: false,
+    renderer: createSafeMarkdownRenderer(),
   });
 
-  const rawHtml = parser.parse(restored, { async: false }) as string;
-  const html = DOMPurify.sanitize(rawHtml, {
-    USE_PROFILES: { html: true, svg: true, mathMl: true },
-    ADD_ATTR: ['data-mermaid-id'],
-  });
+  const rawHtml = parser.parse(restoredCode, { async: false }) as string;
+  let html = sanitizeMarkdownHtml(rawHtml);
+
+  for (const slot of mermaidSlots) {
+    html = replaceBlockPlaceholder(html, slot.token, slot.html);
+  }
+  for (const slot of mathBlocks) {
+    html = replaceBlockPlaceholder(html, slot.token, slot.html);
+  }
+  for (const slot of mathInlines) {
+    html = html.replaceAll(slot.token, slot.html);
+  }
 
   return {
     html,
@@ -279,9 +326,10 @@ export async function renderMermaidBlocksLight(
       startOnLoad: false,
       theme: 'default',
       securityLevel: 'strict',
+      htmlLabels: false,
       flowchart: {
         useMaxWidth: true,
-        htmlLabels: true,
+        htmlLabels: false,
       },
     });
     mermaidLightInitialized = true;
@@ -290,51 +338,12 @@ export async function renderMermaidBlocksLight(
   const rendered: Record<string, string> = {};
 
   for (const block of blocks) {
-    if (!block.code.trim()) continue;
+    const cleanSource = sanitizeMermaidSource(block.code);
+    if (!cleanSource) continue;
     const renderId = `md-conv-mermaid-${++mermaidRenderSeq}-${Date.now()}`;
     try {
-      const { svg } = await mermaid.render(renderId, block.code);
-      const cleanSvg = DOMPurify.sanitize(svg, {
-        USE_PROFILES: { svg: true, html: true },
-        ADD_TAGS: [
-          'foreignobject',
-          'foreignObject',
-          'g',
-          'rect',
-          'circle',
-          'polygon',
-          'line',
-          'path',
-          'text',
-          'tspan',
-          'defs',
-          'marker',
-        ],
-        ADD_ATTR: [
-          'dominant-baseline',
-          'text-anchor',
-          'alignment-baseline',
-          'transform',
-          'xmlns',
-          'viewBox',
-          'viewbox',
-          'width',
-          'height',
-          'x',
-          'y',
-          'rx',
-          'ry',
-          'd',
-          'fill',
-          'stroke',
-          'stroke-width',
-          'style',
-          'class',
-          'id',
-        ],
-        HTML_INTEGRATION_POINTS: { foreignobject: true },
-      });
-      rendered[block.id] = cleanSvg;
+      const { svg } = await mermaid.render(renderId, cleanSource);
+      rendered[block.id] = sanitizeMermaidSvg(svg);
     } catch {
       const orphan =
         typeof document !== 'undefined'
@@ -463,7 +472,7 @@ export function injectMermaidSvgsIntoHtml(
     (fullMatch, id: string) => {
       const svg = mermaidSvgs[id];
       if (!svg) return fullMatch;
-      return `<div class="md-mermaid-slot" data-mermaid-id="${id}">${svg}</div>`;
+      return `<div class="md-mermaid-slot" data-mermaid-id="${id}">${sanitizeMermaidSvg(svg)}</div>`;
     },
   );
 }

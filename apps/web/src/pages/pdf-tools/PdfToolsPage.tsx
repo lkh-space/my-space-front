@@ -14,17 +14,20 @@ import {
   PDF_MAX_SINGLE_FILE_BYTES,
   PDF_MAX_TOTAL_BYTES,
 } from './pdfExecutionPolicy';
+import { useOptionalCurrentUser } from '../../entities/auth';
+import {
+  mergePdf,
+  splitPdfAll,
+  splitPdfRange,
+  unlockPdf,
+} from '../../entities/pdf';
 import { useOnlineStatus } from '../../shared/ui';
 import { addRecentTask } from '../../shared/utils/storage';
+import { ApiError, triggerBlobDownload } from '../../shared/api';
 import {
-  inspectPdf,
-  unlockPdf,
-  mergePdf,
-  splitPdfRange,
-  splitPdfAll,
-  triggerBlobDownload,
-  ApiError,
-} from '../../shared/api';
+  inspectPdfLocally,
+  LocalPdfCorruptedError,
+} from './localPdfInspector';
 import './pdf-tools.css';
 
 interface BannerAlert {
@@ -75,6 +78,8 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   initialMode = 'merge',
 }) => {
   const { t } = useTranslation();
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
   const isOnline = useOnlineStatus();
   const [mode, setMode] = useState<PdfOperationMode>(initialMode);
   const [files, setFiles] = useState<SelectedPdfFile[]>([]);
@@ -87,44 +92,49 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [alert, setAlert] = useState<BannerAlert | null>(null);
 
-  // 백엔드 사전 검사(inspect) 수행
-  const inspectSelectedFile = useCallback(async (fileItem: SelectedPdfFile) => {
-    try {
-      const inspectRes = await inspectPdf(fileItem.file, fileItem.password);
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.id === fileItem.id
-            ? {
-                ...f,
-                ...inspectRes,
-                isInspecting: false,
-              }
-            : f,
-        ),
-      );
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.code === 'PDF_FILE_CORRUPTED' || err.code === 'PDF_CORRUPTED_FILE')
-      ) {
-        // 손상된 파일인 경우 목록에서 제거하고 에러 알림
-        setFiles((prev) => prev.filter((f) => f.id !== fileItem.id));
-        setAlert({
-          type: 'error',
-          message: t('pdfTools.alerts.corruptedFileNamed', {
-            name: fileItem.name,
-          }),
-        });
-      } else {
-        // 기타 검사 실패 시 검사 상태만 해제
+  // ADR-0009: 파일 드롭·선택 시 서버 업로드 없이 브라우저 로컬 메타데이터만 검사
+  const inspectSelectedFile = useCallback(
+    async (fileItem: SelectedPdfFile) => {
+      try {
+        const inspectRes = await inspectPdfLocally(fileItem.file);
         setFiles((prev) =>
           prev.map((f) =>
-            f.id === fileItem.id ? { ...f, isInspecting: false } : f,
+            f.id === fileItem.id
+              ? {
+                  ...f,
+                  ...inspectRes,
+                  isInspecting: false,
+                }
+              : f,
           ),
         );
+      } catch (err) {
+        if (
+          err instanceof LocalPdfCorruptedError ||
+          (err instanceof ApiError &&
+            (err.code === 'PDF_FILE_CORRUPTED' ||
+              err.code === 'PDF_CORRUPTED_FILE'))
+        ) {
+          // 손상된 파일인 경우 목록에서 제거하고 에러 알림
+          setFiles((prev) => prev.filter((f) => f.id !== fileItem.id));
+          setAlert({
+            type: 'error',
+            message: t('pdfTools.alerts.corruptedFileNamed', {
+              name: fileItem.name,
+            }),
+          });
+        } else {
+          // 기타 검사 실패 시 검사 상태만 해제
+          setFiles((prev) =>
+            prev.map((f) =>
+              f.id === fileItem.id ? { ...f, isInspecting: false } : f,
+            ),
+          );
+        }
       }
-    }
-  }, [t]);
+    },
+    [t],
+  );
 
   // 파일 추가 핸들러
   const handleFilesSelected = useCallback(
@@ -357,14 +367,17 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
       // 2. 브라우저 자동 다운로드 트리거
       triggerBlobDownload(downloadResult.blob, downloadResult.filename);
 
-      // 3. 최근 작업 이력 등록
+      // 3. 최근 작업 이력 등록 (GUEST는 인메모리 전용 격리)
       const firstFileName = files[0]?.name || 'document.pdf';
-      addRecentTask({
-        title: firstFileName,
-        type: 'pdf',
-        status: 'COMPLETED',
-        detail: taskDetail,
-      });
+      addRecentTask(
+        {
+          title: firstFileName,
+          type: 'pdf',
+          status: 'COMPLETED',
+          detail: taskDetail,
+        },
+        { memoryOnly: isGuest },
+      );
 
       // 4. 윈도우 이벤트 디스패치 (대시보드 동기화)
       if (typeof window !== 'undefined') {
@@ -385,7 +398,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     } finally {
       setIsProcessing(false);
     }
-  }, [files, mode, splitRangeInput, unlockPassword, isOnline, t]);
+  }, [files, isGuest, mode, splitRangeInput, unlockPassword, isOnline, t]);
 
   return (
     <div className="pdf-tools-page">

@@ -1,9 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { AuthProvider } from '../../entities/auth';
 import { DBML_STORAGE_KEY, DbmlToolsPage } from './DbmlToolsPage';
 import { NOSQL_STORAGE_KEY } from './model/nosqlSchemaParser';
 
 describe('DbmlToolsPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   beforeEach(() => {
     localStorage.clear();
 
@@ -207,4 +211,58 @@ describe('DbmlToolsPage', () => {
     expect(screen.getByText('Parsing Warning')).toBeTruthy();
     expect(screen.getAllByText('orders').length).toBeGreaterThanOrEqual(1);
   });
+
+  it('GUEST 모드에서는 localStorage를 읽거나 쓰지 않고 초기화 이벤트 시 기본 샘플로 복원해야 한다', async () => {
+    localStorage.setItem(
+      DBML_STORAGE_KEY,
+      'Table owner_secret { id int [pk] }',
+    );
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    render(
+      <AuthProvider
+        initialUser={{
+          username: 'guest',
+          displayName: '방문자',
+          role: 'GUEST',
+          groups: ['guests'],
+        }}
+        initialLoading={false}
+      >
+        <DbmlToolsPage />
+      </AuthProvider>,
+    );
+
+    // OWNER의 localStorage 초안을 불러오지 않고 기본 샘플(users)을 표시해야 함
+    expect(screen.queryByText('owner_secret')).toBeNull();
+    expect(screen.getAllByText('users').length).toBeGreaterThanOrEqual(1);
+
+    // 저장 버튼/단축키를 눌러도 localStorage.setItem이 호출되지 않아야 함
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(getItemSpy).not.toHaveBeenCalled();
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    // 스키마 가져오기 모달을 통해 임시 스키마로 교체 후 sandbox reset 이벤트 시 기본 샘플 복원 확인
+    fireEvent.click(screen.getByRole('button', { name: /Import/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /직접 텍스트 붙여넣기/i }),
+    );
+    const textarea = screen.getByPlaceholderText(/-- 예: SQL DDL 스크립트/i);
+    fireEvent.change(textarea, {
+      target: { value: 'CREATE TABLE guest_temp ( id INT PRIMARY KEY );' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /스키마 가져오기/i }));
+
+    expect((await screen.findAllByText('guest_temp')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('users')).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('my-space:guest-sandbox-reset'));
+    });
+
+    expect(screen.queryAllByText('guest_temp')).toHaveLength(0);
+    expect(screen.getAllByText('users').length).toBeGreaterThanOrEqual(1);
+    expect(setItemSpy).not.toHaveBeenCalled();
+  }, 15000);
 });

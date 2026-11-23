@@ -5,6 +5,7 @@ import '../../shared/i18n';
 import { useCurrentUser } from '../../entities/auth';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { useOptionalToast } from '../../shared/ui';
+import { resetInMemoryRecentTasks } from '../../shared/utils/storage';
 
 export const GUEST_SANDBOX_RESET_EVENT = 'my-space:guest-sandbox-reset';
 
@@ -30,6 +31,7 @@ export const GuestNoticeBar: React.FC = () => {
 
   const handleResetSandbox = () => {
     guestSandboxStore.resetToInitialSeed();
+    resetInMemoryRecentTasks();
     window.dispatchEvent(new CustomEvent(GUEST_SANDBOX_RESET_EVENT));
     toast?.showToast({
       message: t('guest.resetSuccess'),

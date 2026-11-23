@@ -1,14 +1,24 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   getRecentTasks,
   addRecentTask,
   clearRecentTasks,
+  setStoragePersistenceMode,
+  getStoragePersistenceMode,
+  resetInMemoryRecentTasks,
   INITIAL_TASKS,
 } from './storage';
 
 describe('storage utility', () => {
   beforeEach(() => {
     localStorage.clear();
+    setStoragePersistenceMode('local');
+    resetInMemoryRecentTasks();
+  });
+
+  afterEach(() => {
+    setStoragePersistenceMode('local');
+    vi.restoreAllMocks();
   });
 
   describe('getRecentTasks', () => {
@@ -96,6 +106,60 @@ describe('storage utility', () => {
       const cleared = clearRecentTasks();
       expect(cleared).toEqual([]);
       expect(getRecentTasks()).toEqual([]);
+    });
+  });
+
+  describe('GUEST 인메모리 격리 모드 (ADR-0007, FE-005)', () => {
+    it('memory 모드에서는 localStorage 읽기·쓰기를 전혀 수행하지 않고 인메모리에서만 동작·초기화한다', () => {
+      const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+      setStoragePersistenceMode('memory');
+      expect(getStoragePersistenceMode()).toBe('memory');
+
+      const initial = getRecentTasks();
+      expect(initial).toEqual(INITIAL_TASKS);
+
+      const afterAdd = addRecentTask({
+        title: 'guest-sample.pdf',
+        type: 'pdf',
+        status: 'COMPLETED',
+        detail: '방문자 임시 작업',
+      });
+      expect(afterAdd[0]?.title).toBe('guest-sample.pdf');
+      expect(getRecentTasks()[0]?.title).toBe('guest-sample.pdf');
+
+      expect(getItemSpy).not.toHaveBeenCalled();
+      expect(setItemSpy).not.toHaveBeenCalled();
+
+      const reset = resetInMemoryRecentTasks();
+      expect(reset).toEqual(INITIAL_TASKS);
+      expect(clearRecentTasks()).toEqual([]);
+      expect(getRecentTasks()).toEqual([]);
+
+      expect(getItemSpy).not.toHaveBeenCalled();
+      expect(setItemSpy).not.toHaveBeenCalled();
+    });
+
+    it('local 모드더라도 memoryOnly: true 옵션이면 localStorage에 기록하지 않는다', () => {
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+      const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
+
+      addRecentTask(
+        {
+          title: 'ephemeral.md',
+          type: 'markdown',
+          status: 'COMPLETED',
+          detail: '옵션 격리',
+        },
+        { memoryOnly: true },
+      );
+
+      expect(
+        getRecentTasks({ memoryOnly: true })[0]?.title,
+      ).toBe('ephemeral.md');
+      expect(getItemSpy).not.toHaveBeenCalled();
+      expect(setItemSpy).not.toHaveBeenCalled();
     });
   });
 });

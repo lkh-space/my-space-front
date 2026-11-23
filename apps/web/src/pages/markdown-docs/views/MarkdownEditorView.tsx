@@ -190,7 +190,8 @@ export const MarkdownEditorView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const folderIdFromQuery = searchParams.get('folderId');
+  const folderIdFromQuery =
+    searchParams.get('folderId') || searchParams.get('folder');
   const navigate = useNavigate();
   const { t } = useTranslation();
   const basePath = resolveNotesBasePath(location.pathname);

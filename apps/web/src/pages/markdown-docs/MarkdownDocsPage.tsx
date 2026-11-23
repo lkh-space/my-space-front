@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import './styles/markdown-docs.css';
 
 const DocumentLibraryView = lazy(() => import('./views/DocumentLibraryView'));
@@ -19,12 +19,29 @@ const SubViewFallback: React.FC = () => (
   </div>
 );
 
+const MarkdownIndexEntry: React.FC = () => {
+  const [searchParams] = useSearchParams();
+
+  if (searchParams.get('action') === 'new') {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('action');
+    const folder = nextParams.get('folder') || nextParams.get('folderId');
+    if (folder && !nextParams.has('folderId')) {
+      nextParams.set('folderId', folder);
+    }
+    const search = nextParams.toString();
+    return <Navigate to={search ? `new?${search}` : 'new'} replace />;
+  }
+
+  return <DocumentLibraryView />;
+};
+
 export const MarkdownDocsPage: React.FC = () => {
   return (
     <div className="markdown-docs-page-root flex-1 flex flex-col min-h-0 h-full w-full bg-zinc-950 text-zinc-100">
       <Suspense fallback={<SubViewFallback />}>
         <Routes>
-          <Route index element={<DocumentLibraryView />} />
+          <Route index element={<MarkdownIndexEntry />} />
           <Route path="new" element={<MarkdownEditorView />} />
           <Route path=":id/edit" element={<MarkdownEditorView />} />
           <Route path=":id" element={<MarkdownDetailView />} />

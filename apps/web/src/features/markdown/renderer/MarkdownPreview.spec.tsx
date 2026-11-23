@@ -57,7 +57,7 @@ Content here`;
   });
 
   describe('보안 및 XSS 살균 검증', () => {
-    it('스크립트 태그(<script>) 및 악성 자바스크립트가 완전히 제거되어야 한다', () => {
+    it('스크립트 태그(<script>)는 실행 가능한 요소로 마운트되지 않고 일반 텍스트로 표시되어야 한다', () => {
       const maliciousMd = `
 # 제목
 <script>alert('xss-attack')</script>
@@ -66,10 +66,10 @@ Content here`;
 `;
       const { container } = render(<MarkdownPreview content={maliciousMd} />);
 
-      // script 태그가 DOM에 존재하지 않아야 함
+      // script 태그가 DOM에 존재하지 않고 raw HTML은 일반 텍스트로 이스케이프되어야 함
       expect(container.querySelectorAll('script').length).toBe(0);
       expect(container.textContent).toContain('정상 본문');
-      expect(container.textContent).not.toContain("alert('xss-attack')");
+      expect(container.textContent).toContain("<script>alert('xss-attack')</script>");
     });
 
     it('인라인 이벤트 핸들러(onerror, onload, onclick 등)가 살균되어야 한다', () => {
@@ -172,21 +172,47 @@ graph TD
       expect(mermaidContainer?.getAttribute('data-mermaid-index')).toBe('0');
     });
 
-    it('foreignObject 내부 HTML 태그 및 텍스트가 DOMPurify 살균 후에도 제거되지 않고 유지되어야 한다', () => {
+    it('raw HTML/svg foreignObject/인라인 style/iframe은 차단되고 외부 이미지/링크와 KaTeX 수식은 FE-006 정책대로 렌더링되어야 한다', () => {
       const md = `
 <div>
   <svg>
     <foreignObject width="100" height="50">
       <div xmlns="http://www.w3.org/1999/xhtml">
-        <span class="nodeLabel">Browser Client Text</span>
+        <span class="nodeLabel">Injected Node</span>
       </div>
     </foreignObject>
   </svg>
 </div>
+
+<iframe srcdoc="<script>alert(1)</script>"></iframe>
+<div style="background:url(javascript:alert(1))">styled text</div>
+
+[외부 안전 링크](https://example.com)
+![외부 트래킹 이미지](https://tracker.example.com/pixel.png)
+
+$$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$
 `;
       const { container } = render(<MarkdownPreview content={md} />);
-      expect(container.querySelector('foreignobject, foreignObject')).toBeTruthy();
-      expect(container.textContent).toContain('Browser Client Text');
+      expect(container.querySelector('foreignobject, foreignObject')).toBeNull();
+      expect(container.querySelector('iframe')).toBeNull();
+      expect(container.querySelector('svg path[d]')).not.toBeNull(); // KaTeX \sqrt SVG는 유지
+      expect(
+        container.querySelector('div[style*="javascript:"]'),
+      ).toBeNull();
+
+      // 외부 이미지는 <img> 자동 로드 대신 안전 링크로 전환되어야 함
+      expect(container.querySelector('img[src*="tracker.example.com"]')).toBeNull();
+      const imageLink = container.querySelector(
+        'a[href="https://tracker.example.com/pixel.png"]',
+      );
+      expect(imageLink?.getAttribute('rel')).toBe('noopener noreferrer');
+
+      // 일반 외부 링크에도 noopener noreferrer가 강제되어야 함
+      const extLink = container.querySelector('a[href="https://example.com"]');
+      expect(extLink?.getAttribute('rel')).toBe('noopener noreferrer');
+
+      // KaTeX 분수 레이아웃 보존 확인
+      expect(container.querySelector('.katex .frac-line')).not.toBeNull();
     });
   });
 });

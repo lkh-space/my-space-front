@@ -146,12 +146,15 @@ export const AiWorkspacePage: React.FC = () => {
           content,
           tags: ['jarvis', 'ai-note'],
         });
-        addRecentTask({
-          title: `${title}.md`,
-          type: 'markdown',
-          status: 'COMPLETED',
-          detail: 'J.A.R.V.I.S. 음성 노트 마크다운 저장 완료',
-        });
+        addRecentTask(
+          {
+            title: `${title}.md`,
+            type: 'markdown',
+            status: 'COMPLETED',
+            detail: 'J.A.R.V.I.S. 음성 노트 마크다운 저장 완료',
+          },
+          { memoryOnly: isGuest },
+        );
         if (toast) {
           toast.showToast({
             variant: 'success',

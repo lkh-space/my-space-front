@@ -1,4 +1,3 @@
-import { postJson } from '../../../shared/api/client';
 import { parseDbml } from '../model/dbmlParser';
 import { convertSqlToDbml } from '../model/sqlToDbmlParser';
 import { SqlDialect } from '../model/types';
@@ -15,68 +14,34 @@ export interface ImportSqlResponse {
 }
 
 /**
- * DBML 스키마를 SQL DDL로 변환 (백엔드 API 호출, 실패 시 클라이언트 폴백)
+ * DBML 스키마를 SQL DDL로 변환 (100% 브라우저 로컬 파서·생성기 실행)
  */
 export async function exportDbmlToSql(
   dbml: string,
   dialect: SqlDialect = 'postgres',
 ): Promise<ExportSqlResponse> {
-  try {
-    const data = await postJson<{ sql: string; dialect?: SqlDialect }>(
-      '/api/v1/dbml/export-sql',
-      { dbml, dialect },
-    );
-    return { sql: data.sql, dialect: data.dialect || dialect };
-  } catch {
-    // 백엔드 미구현 또는 네트워크 오류 시 클라이언트 폴백으로 진행
-  }
-
-  // 클라이언트 사이드 Fallback DDL 생성기
   return {
     sql: generateClientFallbackSql(dbml, dialect),
     dialect,
-    fromFallback: true,
   };
 }
 
 /**
- * SQL DDL을 DBML 스키마로 역변환 (백엔드 API 호출, 실패 시 클라이언트 폴백)
+ * SQL DDL을 DBML 스키마로 역변환 (100% 브라우저 로컬 파서·생성기 실행)
  */
 export async function importSqlToDbml(
   sql: string,
-  dialect: SqlDialect = 'postgres',
+  _dialect: SqlDialect = 'postgres',
 ): Promise<ImportSqlResponse> {
-  try {
-    const data = await postJson<{ dbml: string }>('/api/v1/dbml/import-sql', {
-      sql,
-      dialect,
-    });
-    return { dbml: data.dbml };
-  } catch {
-    // 백엔드 미구현 시 클라이언트 폴백
-  }
-
   return {
     dbml: generateClientFallbackDbml(sql),
-    fromFallback: true,
   };
 }
 
 /**
- * DBML 코드 포맷팅
+ * DBML 코드 포맷팅 (100% 브라우저 로컬 정리)
  */
 export async function formatDbmlCode(dbml: string): Promise<string> {
-  try {
-    const data = await postJson<{ formattedDbml: string }>(
-      '/api/v1/dbml/format',
-      { dbml },
-    );
-    return data.formattedDbml;
-  } catch {
-    // 폴백
-  }
-
-  // 클라이언트 사이드 정리 (앞뒤 공백 정돈)
   return dbml
     .split('\n')
     .map((line) => line.trimEnd())

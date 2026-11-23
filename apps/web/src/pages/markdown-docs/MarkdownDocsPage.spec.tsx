@@ -403,5 +403,32 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       );
     }, 15000);
   });
+
+  it('/spaces/notes?action=new&folder=work 진입 시 폴더 파라미터를 유지한 채 새 노트 편집 화면으로 리디렉션해야 한다', async () => {
+    const FullLocationTracker = () => {
+      const loc = useLocation();
+      return (
+        <div data-testid="notes-full-location">{`${loc.pathname}${loc.search}`}</div>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/spaces/notes?action=new&folder=work']}>
+        <ToastProvider>
+          <FullLocationTracker />
+          <Routes>
+            <Route path="spaces/notes/*" element={<MarkdownDocsPage />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole('button', { name: /저장 \(Save\)/i }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('notes-full-location').textContent).toBe(
+      '/spaces/notes/new?folder=work&folderId=work',
+    );
+  });
 });
 

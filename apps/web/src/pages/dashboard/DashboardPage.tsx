@@ -4,6 +4,7 @@ import { HomeSummarySection } from './components/HomeSummarySection';
 import { InstalledUtilitiesGrid } from './components/InstalledUtilitiesGrid';
 import { RecentTasksCard } from './components/RecentTasksCard';
 import { RuntimeEnvironmentCard } from './components/RuntimeEnvironmentCard';
+import { useOptionalCurrentUser } from '../../entities/auth';
 import {
   getRecentTasks,
   clearRecentTasks,
@@ -13,11 +14,13 @@ import { RecentTaskItem } from '../../shared/types/dashboard';
 import './dashboard.css';
 
 export const DashboardPage: React.FC = () => {
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
   const [tasks, setTasks] = useState<RecentTaskItem[]>([]);
 
   const loadTasks = useCallback(() => {
-    setTasks(getRecentTasks());
-  }, []);
+    setTasks(getRecentTasks({ memoryOnly: isGuest }));
+  }, [isGuest]);
 
   useEffect(() => {
     loadTasks();
@@ -32,7 +35,7 @@ export const DashboardPage: React.FC = () => {
   }, [loadTasks]);
 
   const handleClearTasks = () => {
-    clearRecentTasks();
+    clearRecentTasks({ memoryOnly: isGuest });
     setTasks([]);
   };
 

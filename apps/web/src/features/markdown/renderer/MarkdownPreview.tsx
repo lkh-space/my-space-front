@@ -1,9 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Marked } from 'marked';
-import DOMPurify from 'dompurify';
 import katex from 'katex';
 import yaml from 'yaml';
 import 'katex/dist/katex.min.css';
+import {
+  createPlaceholderToken,
+  createSafeMarkdownRenderer,
+  replaceBlockPlaceholder,
+  sanitizeKatexHtml,
+  sanitizeMarkdownHtml,
+  sanitizeMermaidSource,
+  sanitizeMermaidSvg,
+} from '../../../shared/utils/markdownSanitizer';
 
 export interface TocItem {
   id: string;
@@ -30,6 +38,7 @@ export const mermaidSvgCache = new Map<string, string>();
 export const DARK_MERMAID_CONFIG = {
   startOnLoad: false,
   theme: 'dark' as const,
+  htmlLabels: false,
   themeVariables: {
     darkMode: true,
     // DESIGN.md 기반 표준 타이포그래피를 Mermaid 테마 측정 메트릭에 정확히 일치시킵니다.
@@ -59,6 +68,7 @@ export const DARK_MERMAID_CONFIG = {
   flowchart: {
     // wrappingWidth에 Number.POSITIVE_INFINITY를 설정하면 Mermaid가 텍스트 길이에 맞춰 박스 크기를 100% 동적(Auto-fit)으로 확장합니다.
     // 고정 폭 제한(120px, 360px 등)이 완전히 제거되어 긴 단어나 문장도 임의로 줄바꿈되지 않고 온전히 박스 안에 표시됩니다.
+    htmlLabels: false,
     wrappingWidth: Number.POSITIVE_INFINITY,
     nodeSpacing: 45,
     rankSpacing: 45,
@@ -135,10 +145,18 @@ function extractMermaidBlocks(body: string): string[] {
 }
 
 /**
- * KaTeX 수식 사전 변환: 코드 블록을 보호한 뒤 $$...$$ (블록) 및 $...$ (인라인) 변환
+ * KaTeX 수식 사전 변환: 코드 블록을 보호한 뒤 $$...$$ (블록) 및 $...$ (인라인)를
+ * 별도 화이트리스트 살균된 플레이스홀더로 치환합니다.
  */
-function renderMath(text: string): string {
+function renderMath(text: string): {
+  replaced: string;
+  mathBlocks: Array<{ token: string; html: string }>;
+  mathInlines: Array<{ token: string; html: string }>;
+} {
   const codePlaceholders: string[] = [];
+  const mathBlocks: Array<{ token: string; html: string }> = [];
+  const mathInlines: Array<{ token: string; html: string }> = [];
+
   const masked = text.replace(/(```[\s\S]*?```|`[^`\n]+`)/g, (match) => {
     const idx = codePlaceholders.push(match) - 1;
     return `@@CODE_BLOCK_${idx}@@`;
@@ -148,7 +166,19 @@ function renderMath(text: string): string {
   let replaced = masked.replace(/\$\$([\s\S]+?)\$\$/g, (_, math: string) => {
     try {
       const trimmed = math.trim();
-      return `<div class="math-block" data-math-code="${encodeURIComponent(trimmed)}">${katex.renderToString(trimmed, { displayMode: true, throwOnError: false })}</div>`;
+      const katexHtml = katex.renderToString(trimmed, {
+        displayMode: true,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+      });
+      const safeKatex = sanitizeKatexHtml(katexHtml);
+      const token = createPlaceholderToken('MATHBLOCK', mathBlocks.length);
+      mathBlocks.push({
+        token,
+        html: `<div class="math-block" data-math-code="${encodeURIComponent(trimmed)}">${safeKatex}</div>`,
+      });
+      return `\n\n${token}\n\n`;
     } catch {
       return `$$${math}$$`;
     }
@@ -157,15 +187,29 @@ function renderMath(text: string): string {
   // 2. Inline math: $ ... $ (단, 줄바꿈 없거나 $ 앞뒤 공백 검사)
   replaced = replaced.replace(/\$([^$\n]+?)\$/g, (_, math: string) => {
     try {
-      return `<span class="math-inline">${katex.renderToString(math.trim(), { displayMode: false, throwOnError: false })}</span>`;
+      const katexHtml = katex.renderToString(math.trim(), {
+        displayMode: false,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+      });
+      const safeKatex = sanitizeKatexHtml(katexHtml);
+      const token = createPlaceholderToken('MATHINLINE', mathInlines.length);
+      mathInlines.push({
+        token,
+        html: `<span class="math-inline">${safeKatex}</span>`,
+      });
+      return token;
     } catch {
       return `$${math}$`;
     }
   });
 
-  return replaced.replace(/@@CODE_BLOCK_(\d+)@@/g, (_, idxStr: string) => {
+  replaced = replaced.replace(/@@CODE_BLOCK_(\d+)@@/g, (_, idxStr: string) => {
     return codePlaceholders[Number(idxStr)] ?? '';
   });
+
+  return { replaced, mathBlocks, mathInlines };
 }
 
 function normalizeAuthor(manifest: Record<string, unknown>): string | null {
@@ -244,51 +288,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
           const id = `mermaid-svg-${++mermaidIdCounter}-${Date.now()}`;
 
           try {
-            const { svg } = await mermaidInstance.render(id, code);
+            const cleanCode = sanitizeMermaidSource(code);
+            if (!cleanCode) continue;
+            const { svg } = await mermaidInstance.render(id, cleanCode);
             if (isCancelled) break;
 
-            // DOMPurify 살균 시 HTML_INTEGRATION_POINTS: { foreignobject: true } 필수!
-            // 이 설정이 있어야 foreignObject 내부 div, span, p 텍스트가 삭제되지 않고 온전히 보존됩니다.
-            const sanitizedSvg = DOMPurify.sanitize(svg, {
-              USE_PROFILES: { svg: true, html: true },
-              ADD_TAGS: [
-                'foreignobject',
-                'foreignObject',
-                'g',
-                'rect',
-                'circle',
-                'polygon',
-                'line',
-                'path',
-                'text',
-                'tspan',
-                'defs',
-                'marker',
-              ],
-              ADD_ATTR: [
-                'dominant-baseline',
-                'text-anchor',
-                'alignment-baseline',
-                'transform',
-                'xmlns',
-                'viewBox',
-                'viewbox',
-                'width',
-                'height',
-                'x',
-                'y',
-                'rx',
-                'ry',
-                'd',
-                'fill',
-                'stroke',
-                'stroke-width',
-                'style',
-                'class',
-                'id',
-              ],
-              HTML_INTEGRATION_POINTS: { foreignobject: true },
-            });
+            const sanitizedSvg = sanitizeMermaidSvg(svg);
 
             mermaidSvgCache.set(code, sanitizedSvg);
             lastValidSvgsRef.current.set(i, sanitizedSvg);
@@ -318,99 +323,70 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
 
     // 4. 마크다운 + 수식 + 다이어그램(캐시/직전 유효 SVG 인라인 주입) 파싱
     const sanitizedHtml = useMemo(() => {
-      // 수식 변환 먼저 수행
-      const withMath = renderMath(body);
+      // 수식 변환 먼저 수행 (sanitizeMarkdownHtml 이후 복원)
+      const { replaced: withMath, mathBlocks, mathInlines } = renderMath(body);
+      const mermaidSlots: Array<{ token: string; html: string }> = [];
 
       let currentBlockIndex = 0;
 
-      // 마크다운 렌더러: Mermaid 블록은 즉시 캐시된 SVG 또는 직전 유효 SVG로 렌더링
+      // 마크다운 렌더러: Raw HTML 비활성화, 안전 링크/이미지, Mermaid 블록은 플레이스홀더 후 안전 SVG 복원
       const markdownRenderer = new Marked({
         gfm: true,
         breaks: true,
-        renderer: {
+        renderer: createSafeMarkdownRenderer({
           code({ text, lang }) {
             if (lang === 'mermaid') {
               const blockIdx = currentBlockIndex++;
               const code = text.trim();
+              const cleanCode = sanitizeMermaidSource(code);
+              const token = createPlaceholderToken('MERMAID', mermaidSlots.length);
 
               // 1순위: 현재 코드의 렌더링된 SVG 캐시
               const cachedSvg = mermaidSvgCache.get(code);
               if (cachedSvg) {
-                return `<div class="mermaid-container mermaid-diagram-container" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(code)}">${cachedSvg}</div>`;
+                mermaidSlots.push({
+                  token,
+                  html: `<div class="mermaid-container mermaid-diagram-container" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(cleanCode)}">${cachedSvg}</div>`,
+                });
+                return `${token}\n`;
               }
 
               // 2순위: 직전 유효 SVG (수정 타이핑 중 깜빡임 방지용 Seamless 유지)
               const prevSvg = lastValidSvgsRef.current.get(blockIdx);
               if (prevSvg) {
-                return `<div class="mermaid-container mermaid-diagram-container is-updating" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(code)}">${prevSvg}</div>`;
+                mermaidSlots.push({
+                  token,
+                  html: `<div class="mermaid-container mermaid-diagram-container is-updating" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(cleanCode)}">${prevSvg}</div>`,
+                });
+                return `${token}\n`;
               }
 
               // 3순위: 최초 로드 시 (아직 캐시가 없을 때 조용히 빈 컨테이너 유지)
-              return `<div class="mermaid-container mermaid-diagram-container is-initial" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(code)}" style="min-height: 80px;"></div>`;
+              mermaidSlots.push({
+                token,
+                html: `<div class="mermaid-container mermaid-diagram-container is-initial" data-mermaid-index="${blockIdx}" data-mermaid-code="${encodeURIComponent(cleanCode)}"></div>`,
+              });
+              return `${token}\n`;
             }
             return false; // 기본 marked 코드 블록 렌더링 유지
           },
-        },
+        }),
       });
 
       const rawHtml = markdownRenderer.parse(withMath) as string;
+      let safeHtml = sanitizeMarkdownHtml(rawHtml);
 
-      // DOMPurify XSS 필터링 (Math, SVG, foreignObject 및 텍스트 완벽 허용)
-      return DOMPurify.sanitize(rawHtml, {
-        USE_PROFILES: { html: true, mathMl: true, svg: true },
-        ADD_TAGS: [
-          'annotation',
-          'mtext',
-          'mrow',
-          'semantics',
-          'path',
-          'rect',
-          'text',
-          'tspan',
-          'circle',
-          'polygon',
-          'line',
-          'g',
-          'marker',
-          'defs',
-          'foreignObject',
-          'foreignobject',
-          'mark',
-        ],
-        ADD_ATTR: [
-          'data-mermaid-index',
-          'data-mermaid-code',
-          'data-math-code',
-          'display',
-          'xmlns',
-          'viewbox',
-          'viewBox',
-          'width',
-          'height',
-          'fill',
-          'stroke',
-          'stroke-width',
-          'd',
-          'rx',
-          'ry',
-          'x',
-          'y',
-          'dx',
-          'dy',
-          'marker-end',
-          'text-anchor',
-          'dominant-baseline',
-          'alignment-baseline',
-          'transform',
-          'font-family',
-          'font-size',
-          'font-weight',
-          'class',
-          'style',
-          'id',
-        ],
-        HTML_INTEGRATION_POINTS: { foreignobject: true },
-      });
+      for (const slot of mermaidSlots) {
+        safeHtml = replaceBlockPlaceholder(safeHtml, slot.token, slot.html);
+      }
+      for (const slot of mathBlocks) {
+        safeHtml = replaceBlockPlaceholder(safeHtml, slot.token, slot.html);
+      }
+      for (const slot of mathInlines) {
+        safeHtml = safeHtml.replaceAll(slot.token, slot.html);
+      }
+
+      return safeHtml;
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [body, renderTrigger]);
 

@@ -11,7 +11,6 @@ export default [
   },
   {
     files: ['src/shared/**/*.ts', 'src/shared/**/*.tsx'],
-    ignores: ['src/shared/api/pdf.ts', 'src/shared/api/pdf.spec.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

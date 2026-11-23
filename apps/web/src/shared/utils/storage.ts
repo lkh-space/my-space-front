@@ -4,6 +4,12 @@ const STORAGE_KEY = 'my-space:recent-tasks';
 const MAX_TASKS = 10;
 export const RECENT_TASKS_UPDATED_EVENT = 'recent-tasks-updated';
 
+export type StoragePersistenceMode = 'local' | 'memory';
+
+export interface StorageAccessOptions {
+  memoryOnly?: boolean;
+}
+
 export const INITIAL_TASKS: RecentTaskItem[] = [
   {
     id: 'task-1',
@@ -51,13 +57,40 @@ function isValidRecentTaskItem(val: unknown): val is RecentTaskItem {
   );
 }
 
+let persistenceMode: StoragePersistenceMode = 'local';
+let inMemoryRecentTasks: RecentTaskItem[] = [...INITIAL_TASKS];
+
+function isMemoryOnly(options?: StorageAccessOptions): boolean {
+  return Boolean(options?.memoryOnly) || persistenceMode === 'memory';
+}
+
+export function getStoragePersistenceMode(): StoragePersistenceMode {
+  return persistenceMode;
+}
+
+export function setStoragePersistenceMode(mode: StoragePersistenceMode): void {
+  persistenceMode = mode;
+}
+
+export function resetInMemoryRecentTasks(): RecentTaskItem[] {
+  inMemoryRecentTasks = [...INITIAL_TASKS];
+  notifyRecentTasksUpdated();
+  return [...inMemoryRecentTasks];
+}
+
 export function notifyRecentTasksUpdated(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(RECENT_TASKS_UPDATED_EVENT));
   }
 }
 
-export function getRecentTasks(): RecentTaskItem[] {
+export function getRecentTasks(
+  options?: StorageAccessOptions,
+): RecentTaskItem[] {
+  if (isMemoryOnly(options)) {
+    return [...inMemoryRecentTasks];
+  }
+
   if (typeof window === 'undefined' || !window.localStorage) {
     return INITIAL_TASKS;
   }
@@ -81,18 +114,27 @@ export function getRecentTasks(): RecentTaskItem[] {
   }
 }
 
-export function addRecentTask(item: Omit<RecentTaskItem, 'id' | 'timestamp'>): RecentTaskItem[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return [];
-  }
-
-  const current = getRecentTasks();
+export function addRecentTask(
+  item: Omit<RecentTaskItem, 'id' | 'timestamp'>,
+  options?: StorageAccessOptions,
+): RecentTaskItem[] {
   const newItem: RecentTaskItem = {
     ...item,
     id: `task-${Date.now()}`,
     timestamp: '방금 전',
   };
 
+  if (isMemoryOnly(options)) {
+    inMemoryRecentTasks = [newItem, ...inMemoryRecentTasks].slice(0, MAX_TASKS);
+    notifyRecentTasksUpdated();
+    return [...inMemoryRecentTasks];
+  }
+
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return [];
+  }
+
+  const current = getRecentTasks();
   const updated = [newItem, ...current].slice(0, MAX_TASKS);
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -103,7 +145,15 @@ export function addRecentTask(item: Omit<RecentTaskItem, 'id' | 'timestamp'>): R
   return updated;
 }
 
-export function clearRecentTasks(): RecentTaskItem[] {
+export function clearRecentTasks(
+  options?: StorageAccessOptions,
+): RecentTaskItem[] {
+  if (isMemoryOnly(options)) {
+    inMemoryRecentTasks = [];
+    notifyRecentTasksUpdated();
+    return [];
+  }
+
   if (typeof window === 'undefined' || !window.localStorage) {
     return [];
   }

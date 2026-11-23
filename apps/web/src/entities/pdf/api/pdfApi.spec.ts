@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as client from './client';
+import * as client from '../../../shared/api/client';
 import {
   inspectPdf,
   unlockPdf,
   mergePdf,
   splitPdfRange,
   splitPdfAll,
-} from './pdf';
+} from './pdfApi';
 
 describe('pdf api module', () => {
   beforeEach(() => {

@@ -4,6 +4,10 @@ import { useCurrentUser } from '../../entities/auth';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { subscribeHttpAuthEvents } from '../../shared/api';
 import { Button, ModalDialog, useOptionalToast } from '../../shared/ui';
+import {
+  resetInMemoryRecentTasks,
+  setStoragePersistenceMode,
+} from '../../shared/utils/storage';
 import './auth-ui.css';
 
 /**
@@ -23,15 +27,17 @@ export const AuthFeedbackLayer: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // 현재 사용자 역할에 맞춰 방문자 인메모리 샌드박스 플래그 동기화
+  // 현재 사용자 역할에 맞춰 방문자 인메모리 샌드박스 및 저장소 모드 동기화
   useEffect(() => {
     guestSandboxStore.setGuestMode(isGuest);
+    setStoragePersistenceMode(isGuest ? 'memory' : 'local');
   }, [isGuest]);
 
-  // 로그아웃·역할 변경·세션 만료 시 방문자 샌드박스 상태를 즉시 초기화
+  // 로그아웃·역할 변경·세션 만료 시 방문자 샌드박스 및 인메모리 작업 이력 즉시 초기화
   useEffect(() => {
     return registerSessionCleanup(() => {
       guestSandboxStore.resetToInitialSeed();
+      resetInMemoryRecentTasks();
     });
   }, [registerSessionCleanup]);
 

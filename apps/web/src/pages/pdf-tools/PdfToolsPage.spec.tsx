@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PdfToolsPage } from './PdfToolsPage';
+import { AuthProvider } from '../../entities/auth';
+import * as pdfEntity from '../../entities/pdf';
 import * as api from '../../shared/api';
 import { getRecentTasks } from '../../shared/utils/storage';
 
@@ -8,12 +10,6 @@ describe('PdfToolsPage', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
-
-    // 기본 inspectPdf 모의 구현 (일반 암호화 안 된 파일)
-    vi.spyOn(api, 'inspectPdf').mockResolvedValue({
-      isEncrypted: false,
-      pageCount: 5,
-    });
   });
 
   it('헤더, 드롭존, 4대 모드 탭, 작업 실행 요약 패널이 기본 렌더링되어야 한다', () => {
@@ -75,11 +71,8 @@ describe('PdfToolsPage', () => {
     expect(screen.getByLabelText(/잠금 해제 비밀번호/i)).toBeTruthy();
   });
 
-  it('파일 드롭존을 통해 PDF 파일을 선택하면 파일 목록과 요약 용량이 갱신되고 백엔드 inspect가 반영되어야 한다', async () => {
-    vi.spyOn(api, 'inspectPdf').mockResolvedValue({
-      isEncrypted: true,
-      pageCount: 12,
-    });
+  it('파일 드롭존을 통해 PDF 파일을 선택하면 서버 inspect 업로드 없이 로컬 메타데이터가 반영되어야 한다', async () => {
+    const inspectServerSpy = vi.spyOn(pdfEntity, 'inspectPdf');
 
     const { container } = render(<PdfToolsPage />);
 
@@ -88,10 +81,12 @@ describe('PdfToolsPage', () => {
     ) as HTMLInputElement;
     expect(fileInput).toBeTruthy();
 
-    const sampleFile1 = new File(['%PDF-1.4 dummy content 1'], 'spec-1.pdf', {
+    const encryptedPdfBytes =
+      '%PDF-1.4\n1 0 obj << /Type /Pages /Count 12 >> endobj\n2 0 obj << /Encrypt 3 0 R >> endobj';
+    const sampleFile1 = new File([encryptedPdfBytes], 'spec-1.pdf', {
       type: 'application/pdf',
     });
-    const sampleFile2 = new File(['%PDF-1.4 dummy content 2'], 'spec-2.pdf', {
+    const sampleFile2 = new File([encryptedPdfBytes], 'spec-2.pdf', {
       type: 'application/pdf',
     });
 
@@ -105,11 +100,12 @@ describe('PdfToolsPage', () => {
     expect(screen.getByText('spec-1.pdf')).toBeTruthy();
     expect(screen.getByText('spec-2.pdf')).toBeTruthy();
 
-    // inspect 완료 후 페이지 수 및 암호화 여부 갱신 확인
+    // 로컬 inspect 완료 후 페이지 수 및 암호화 여부 갱신 확인
     await waitFor(() => {
       expect(screen.getAllByText(/12 페이지/).length).toBe(2);
       expect(screen.getAllByText(/암호화됨/).length).toBe(2);
     });
+    expect(inspectServerSpy).not.toHaveBeenCalled();
 
     // 2개 파일이 있으므로 병합 모드에서 작업 실행 버튼 활성화
     const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
@@ -176,7 +172,7 @@ describe('PdfToolsPage', () => {
   });
 
   it('병합 작업 실행 시 백엔드 mergePdf를 호출하고 파일 다운로드 및 최근 작업 등록이 이루어져야 한다', async () => {
-    const mergeSpy = vi.spyOn(api, 'mergePdf').mockResolvedValue({
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
       blob: new Blob(['merged pdf']),
       filename: 'merged.pdf',
     });
@@ -219,7 +215,7 @@ describe('PdfToolsPage', () => {
   });
 
   it('백엔드에서 도메인 비즈니스 에러 반환 시 친절한 한국어 에러 메시지를 표시해야 한다', async () => {
-    vi.spyOn(api, 'mergePdf').mockRejectedValue(
+    vi.spyOn(pdfEntity, 'mergePdf').mockRejectedValue(
       new api.ApiError({
         statusCode: 400,
         code: 'PDF_INVALID_PASSWORD',
@@ -316,16 +312,8 @@ describe('PdfToolsPage', () => {
       });
     });
 
-    it('파일 사전검사(inspect) 중 PDF_FILE_CORRUPTED 에러 반환 시 목록에서 자동 제거하고 에러를 표시해야 한다', async () => {
-      vi.spyOn(api, 'inspectPdf').mockRejectedValueOnce(
-        new api.ApiError({
-          statusCode: 400,
-          code: 'PDF_FILE_CORRUPTED',
-          message: 'Corrupted stream',
-          timestamp: '2026-09-26T00:00:00.000Z',
-          path: '/api/v1/pdf/inspect',
-        }),
-      );
+    it('유효한 %PDF- 헤더가 없는 손상 파일 선택 시 서버 호출 없이 목록에서 제거하고 에러를 표시해야 한다', async () => {
+      const inspectServerSpy = vi.spyOn(pdfEntity, 'inspectPdf');
 
       const { container } = render(<PdfToolsPage />);
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -339,6 +327,7 @@ describe('PdfToolsPage', () => {
         ).toBeTruthy();
         expect(screen.queryByText('corrupt.pdf')).toBeNull();
       });
+      expect(inspectServerSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -369,7 +358,7 @@ describe('PdfToolsPage', () => {
     });
 
     it('split-range 모드에서 유효한 페이지 범위 입력 후 실행 시 splitPdfRange를 호출해야 한다', async () => {
-      const splitRangeSpy = vi.spyOn(api, 'splitPdfRange').mockResolvedValueOnce({
+      const splitRangeSpy = vi.spyOn(pdfEntity, 'splitPdfRange').mockResolvedValueOnce({
         blob: new Blob(['dummy split']),
         filename: 'extracted.pdf',
       });
@@ -402,7 +391,7 @@ describe('PdfToolsPage', () => {
     });
 
     it('split-all 모드에서 실행 시 splitPdfAll을 호출하고 ZIP 파일을 다운로드해야 한다', async () => {
-      const splitAllSpy = vi.spyOn(api, 'splitPdfAll').mockResolvedValueOnce({
+      const splitAllSpy = vi.spyOn(pdfEntity, 'splitPdfAll').mockResolvedValueOnce({
         blob: new Blob(['dummy zip']),
         filename: 'split_pages.zip',
       });
@@ -453,12 +442,7 @@ describe('PdfToolsPage', () => {
     });
 
     it('unlock 모드에서 비밀번호 입력 후 실행 시 unlockPdf를 호출해야 한다', async () => {
-      vi.spyOn(api, 'inspectPdf').mockResolvedValue({
-        isEncrypted: true,
-        pageCount: 5,
-      });
-
-      const unlockSpy = vi.spyOn(api, 'unlockPdf').mockResolvedValueOnce({
+      const unlockSpy = vi.spyOn(pdfEntity, 'unlockPdf').mockResolvedValueOnce({
         blob: new Blob(['dummy unlocked']),
         filename: 'unlocked.pdf',
       });
@@ -470,15 +454,21 @@ describe('PdfToolsPage', () => {
       fireEvent.click(unlockTab);
 
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-      const file = new File(['%PDF-1.4 test'], 'locked.pdf', { type: 'application/pdf' });
+      const file = new File(
+        ['%PDF-1.4\n1 0 obj << /Type /Pages /Count 5 >> endobj\n/Encrypt'],
+        'locked.pdf',
+        { type: 'application/pdf' },
+      );
       fireEvent.change(fileInput, { target: { files: [file] } });
 
       await waitFor(() => {
         expect(screen.getByText('locked.pdf')).toBeTruthy();
       });
 
-      // 암호 입력
-      const passwordInput = screen.getByPlaceholderText(/암호화된 PDF 비밀번호 입력/i);
+      // 로컬 inspect 완료(암호화 감지) 후 카드 내 비밀번호 입력 필드 표시 대기
+      const passwordInput = await screen.findByPlaceholderText(
+        /암호화된 PDF 비밀번호 입력/i,
+      );
       fireEvent.change(passwordInput, { target: { value: 'secret123' } });
 
       const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
@@ -491,7 +481,7 @@ describe('PdfToolsPage', () => {
     });
 
     it('unlock 모드 설정 패널의 잠금 해제 비밀번호 인풋에 암호를 입력하고 표시 토글 및 실행이 정상 동작해야 한다', async () => {
-      const unlockSpy = vi.spyOn(api, 'unlockPdf').mockResolvedValueOnce({
+      const unlockSpy = vi.spyOn(pdfEntity, 'unlockPdf').mockResolvedValueOnce({
         blob: new Blob(['dummy unlocked']),
         filename: 'unlocked.pdf',
       });
@@ -538,10 +528,7 @@ describe('PdfToolsPage', () => {
 
   describe('ADR-0009 실행 경로 안내 및 오프라인 차단', () => {
     it('암호화 파일·20MB 초과·암호 해제 모드일 때 서버 위임 (qpdf) 경로 배지를 표시한다', async () => {
-      vi.spyOn(api, 'inspectPdf').mockResolvedValueOnce({
-        isEncrypted: true,
-        pageCount: 4,
-      });
+      const inspectServerSpy = vi.spyOn(pdfEntity, 'inspectPdf');
 
       const { container } = render(<PdfToolsPage />);
       expect(screen.getByText('표준 PDF (20MB 이하)')).toBeTruthy();
@@ -549,14 +536,19 @@ describe('PdfToolsPage', () => {
       const fileInput = container.querySelector(
         'input[type="file"]',
       ) as HTMLInputElement;
-      const encryptedFile = new File(['%PDF-1.4'], 'encrypted.pdf', {
-        type: 'application/pdf',
-      });
+      const encryptedFile = new File(
+        ['%PDF-1.4\n1 0 obj << /Type /Pages /Count 4 >> endobj\n/Encrypt'],
+        'encrypted.pdf',
+        {
+          type: 'application/pdf',
+        },
+      );
       fireEvent.change(fileInput, { target: { files: [encryptedFile] } });
 
       await waitFor(() => {
         expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
       });
+      expect(inspectServerSpy).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole('tab', { name: /암호 해제/ }));
       expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
@@ -611,6 +603,54 @@ describe('PdfToolsPage', () => {
         window.dispatchEvent(new Event('online'));
       }
     });
+  });
+
+  it('GUEST 모드에서 PDF 작업 완료 시 최근 작업 이력을 localStorage에 기록하지 않고 인메모리만 갱신해야 한다', async () => {
+    vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
+      blob: new Blob(['merged pdf']),
+      filename: 'merged.pdf',
+    });
+    vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    const { container } = render(
+      <AuthProvider
+        initialUser={{
+          username: 'guest',
+          displayName: '방문자',
+          role: 'GUEST',
+          groups: ['guests'],
+        }}
+        initialLoading={false}
+      >
+        <PdfToolsPage />
+      </AuthProvider>,
+    );
+
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const f1 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'guest1.pdf', {
+      type: 'application/pdf',
+    });
+    const f2 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'guest2.pdf', {
+      type: 'application/pdf',
+    });
+
+    fireEvent.change(fileInput, { target: { files: [f1, f2] } });
+    await waitFor(() => {
+      expect(screen.getByText('guest1.pdf')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /작업 실행/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/작업이 완료되어 'merged.pdf' 파일이 다운로드되었습니다/),
+      ).toBeTruthy();
+    });
+
+    expect(setItemSpy).not.toHaveBeenCalled();
+    expect(getRecentTasks({ memoryOnly: true })[0]?.title).toBe('guest1.pdf');
   });
 });
 

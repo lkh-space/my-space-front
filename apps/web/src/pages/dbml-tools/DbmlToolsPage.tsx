@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { useInRouterContext, useSearchParams } from 'react-router-dom';
+import { useOptionalCurrentUser } from '../../entities/auth';
 import { triggerBlobDownload } from '../../shared/api/download';
 import { DEFAULT_DBML_SCHEMA } from './model/defaultSchema';
 import { parseDbml } from './model/dbmlParser';
@@ -50,17 +51,27 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
   schemaMode,
   onSchemaModeChange,
 }) => {
-  // 새로고침이나 페이지 전환 후에도 작업 내용이 유지되도록 localStorage에서 초기 로드
+  const auth = useOptionalCurrentUser();
+  const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const registerSessionCleanup = auth?.registerSessionCleanup;
+
+  // GUEST는 localStorage를 사용하지 않고 기본 샘플로 시작한다 (ADR-0007, FE-005)
   const [dbmlCode, setDbmlCode] = useState<string>(() =>
-    loadStoredString(DBML_STORAGE_KEY, DEFAULT_DBML_SCHEMA),
+    isGuest
+      ? DEFAULT_DBML_SCHEMA
+      : loadStoredString(DBML_STORAGE_KEY, DEFAULT_DBML_SCHEMA),
   );
   const [nosqlCode, setNosqlCode] = useState<string>(() =>
-    loadStoredString(NOSQL_STORAGE_KEY, DEFAULT_NOSQL_SAMPLE),
+    isGuest
+      ? DEFAULT_NOSQL_SAMPLE
+      : loadStoredString(NOSQL_STORAGE_KEY, DEFAULT_NOSQL_SAMPLE),
   );
   const [lastValidNosqlSchema, setLastValidNosqlSchema] =
     useState<NosqlParsedSchema>(() => {
       const initial = parseNosqlDocumentInput(
-        loadStoredString(NOSQL_STORAGE_KEY, DEFAULT_NOSQL_SAMPLE),
+        isGuest
+          ? DEFAULT_NOSQL_SAMPLE
+          : loadStoredString(NOSQL_STORAGE_KEY, DEFAULT_NOSQL_SAMPLE),
       );
       return initial.isValid
         ? initial
@@ -75,8 +86,27 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileTab, setMobileTab] = useState<'erd' | 'editor'>('erd');
 
-  // 변경된 코드를 localStorage에 자동 보관 (Auto-save)
+  // 방문자 모드 진입·세션 정리·샌드박스 초기화 시 편집 초안을 기본 샘플로 즉시 복원한다.
   useEffect(() => {
+    if (!isGuest) return;
+    const resetGuestDrafts = () => {
+      setDbmlCode(DEFAULT_DBML_SCHEMA);
+      setNosqlCode(DEFAULT_NOSQL_SAMPLE);
+      setLastValidNosqlSchema(parseNosqlDocumentInput(DEFAULT_NOSQL_SAMPLE));
+    };
+
+    resetGuestDrafts();
+    const unregisterCleanup = registerSessionCleanup?.(resetGuestDrafts);
+    window.addEventListener('my-space:guest-sandbox-reset', resetGuestDrafts);
+    return () => {
+      unregisterCleanup?.();
+      window.removeEventListener('my-space:guest-sandbox-reset', resetGuestDrafts);
+    };
+  }, [isGuest, registerSessionCleanup]);
+
+  // OWNER 전용: 변경된 코드를 localStorage에 자동 보관 (GUEST는 브라우저 영속 저장 차단)
+  useEffect(() => {
+    if (isGuest) return;
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         window.localStorage.setItem(DBML_STORAGE_KEY, dbmlCode);
@@ -84,9 +114,10 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
         // quota exceeded 등 예외 무시
       }
     }
-  }, [dbmlCode]);
+  }, [dbmlCode, isGuest]);
 
   useEffect(() => {
+    if (isGuest) return;
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         window.localStorage.setItem(NOSQL_STORAGE_KEY, nosqlCode);
@@ -94,7 +125,7 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
         // quota exceeded 등 예외 무시
       }
     }
-  }, [nosqlCode]);
+  }, [nosqlCode, isGuest]);
 
   // 코드 변환 모달 상태
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -230,6 +261,15 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
 
   // Ctrl+S / Cmd+S 단축키 핸들러
   const handleSaveDbml = useCallback(() => {
+    if (isGuest) {
+      showToast(
+        'success',
+        schemaMode === 'nosql'
+          ? 'nosql-sample.json 임시 상태가 메모리에 반영되었습니다. (저장소 미기록)'
+          : 'schema.dbml 임시 상태가 메모리에 반영되었습니다. (저장소 미기록)',
+      );
+      return;
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         if (schemaMode === 'nosql') {
@@ -250,7 +290,7 @@ const DbmlToolsPageContent: React.FC<DbmlToolsPageContentProps> = ({
         ? 'nosql-sample.json이 저장되었습니다.'
         : 'schema.dbml이 저장되었습니다.',
     );
-  }, [dbmlCode, nosqlCode, schemaMode, showToast]);
+  }, [dbmlCode, isGuest, nosqlCode, schemaMode, showToast]);
 
   // 물리적인 파일 다운로드
   const handleDownloadDbmlFile = useCallback(() => {
