@@ -11,8 +11,34 @@ import {
   TOOL_CATEGORY_OPTIONS,
   TOOLS_CATALOG,
   type ToolCatalogEntry,
+  type ToolOfflineMode,
 } from './toolsCatalog';
+import type { StatusBadgeVariant } from '../../shared/ui/StatusBadge';
 import './tools-hub.css';
+
+const OFFLINE_BADGE_META: Record<
+  ToolOfflineMode,
+  { variant: StatusBadgeVariant; icon: string; label: string; title: string }
+> = {
+  precache: {
+    variant: 'success',
+    icon: 'offline_pin',
+    label: '오프라인 보장',
+    title: '최초 캐시 완료 시 네트워크 없이 즉시 실행 가능 (FN-016~023)',
+  },
+  'lazy-cache': {
+    variant: 'info',
+    icon: 'download_for_offline',
+    label: '첫 방문 후 오프라인',
+    title: '첫 방문 시 실행 자산을 브라우저에 캐시한 뒤 오프라인 사용 가능',
+  },
+  'online-only': {
+    variant: 'neutral',
+    icon: 'cloud_sync',
+    label: '온라인 필요',
+    title: '서버 처리가 필요해 오프라인 실행은 지원하지 않음',
+  },
+};
 
 function isValidCategory(value: string | null): value is ToolCategorySlug {
   return (
@@ -126,60 +152,72 @@ export const ToolsHubPage: React.FC = () => {
         />
       ) : (
         <div className="tools-catalog-grid">
-          {filteredTools.map((tool) => (
-            <Link
-              key={tool.id}
-              to={tool.path}
-              className="tool-catalog-card"
-              aria-label={`${tool.title} 열기`}
-            >
-              <div className="tool-card-top">
-                <div className="tool-card-icon-box" aria-hidden="true">
-                  <span className="material-symbols-outlined">{tool.icon}</span>
-                </div>
-                <div className="tool-card-badges">
-                  <span className="tool-category-tag">
-                    {tool.categoryLabel}
-                  </span>
-                  {tool.status === 'planned' && (
-                    <StatusBadge variant="warning" icon="construction">
-                      구현 예정
+          {filteredTools.map((tool) => {
+            const offlineMeta = OFFLINE_BADGE_META[tool.offlineMode];
+            return (
+              <Link
+                key={tool.id}
+                to={tool.path}
+                className="tool-catalog-card"
+                aria-label={`${tool.title} 열기`}
+              >
+                <div className="tool-card-top">
+                  <div className="tool-card-icon-box" aria-hidden="true">
+                    <span className="material-symbols-outlined">{tool.icon}</span>
+                  </div>
+                  <div className="tool-card-badges">
+                    <span className="tool-category-tag">
+                      {tool.categoryLabel}
+                    </span>
+                    <StatusBadge
+                      variant={offlineMeta.variant}
+                      icon={offlineMeta.icon}
+                      title={offlineMeta.title}
+                    >
+                      {offlineMeta.label}
                     </StatusBadge>
-                  )}
+                    {tool.status === 'planned' && (
+                      <StatusBadge variant="warning" icon="construction">
+                        구현 예정
+                      </StatusBadge>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="tool-card-body">
-                <h2 className="tool-card-title">{tool.title}</h2>
-                <p className="tool-card-desc">{tool.description}</p>
-              </div>
+                <div className="tool-card-body">
+                  <h2 className="tool-card-title">{tool.title}</h2>
+                  <p className="tool-card-desc">{tool.description}</p>
+                </div>
 
-              <div className="tool-card-footer">
-                <span className="tool-scope-text">
+                <div className="tool-card-footer">
                   <span
-                    className="material-symbols-outlined"
-                    aria-hidden="true"
+                    className={`tool-scope-text ${
+                      tool.offlineMode === 'online-only' ? 'is-online-only' : ''
+                    }`}
                   >
-                    {tool.offlineSupported ? 'offline_pin' : 'security'}
+                    <span
+                      className="material-symbols-outlined"
+                      aria-hidden="true"
+                    >
+                      {tool.offlineMode === 'online-only'
+                        ? 'cloud'
+                        : 'shield_lock'}
+                    </span>
+                    <span>{tool.processingScope}</span>
                   </span>
-                  <span>
-                    {tool.offlineSupported
-                      ? `${tool.processingScope} · 오프라인`
-                      : tool.processingScope}
+                  <span className="tool-open-label">
+                    <span>열기</span>
+                    <span
+                      className="material-symbols-outlined"
+                      aria-hidden="true"
+                    >
+                      arrow_forward
+                    </span>
                   </span>
-                </span>
-                <span className="tool-open-label">
-                  <span>열기</span>
-                  <span
-                    className="material-symbols-outlined"
-                    aria-hidden="true"
-                  >
-                    arrow_forward
-                  </span>
-                </span>
-              </div>
-            </Link>
-          ))}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

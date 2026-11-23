@@ -1,10 +1,13 @@
 ---
-status: review
+status: deprecated
 owner: AI Assistant & Keunhyeok Lim
-last-updated: 2026-10-28
+last-updated: 2026-11-23
 ---
 
 # 기능 명세서: AI 워크스페이스 (JARVIS Neural Core 음성 비서)
+
+> [!NOTE]
+> 본 문서는 구 v1(J.A.R.V.I.S. 다크 테마·WebSocket 스트리밍) 기준 사양서입니다. 현재 프론트엔드 UI는 v2 Clean Light Mode 한국어 레이아웃으로 전환되었으며, 향후 백엔드 v2 착수 시 `/api/v1/ai/chat/stream` 기반 HTTP SSE 계약([FE-001](file:///Users/limkeunhyeok/workspace/my-space-docs/frontend/fe-001-tech-stack.md), [DSN-004](file:///Users/limkeunhyeok/workspace/my-space-docs/design/dsn-004-wireframes-screen-spec.md))과 함께 연동 전환할 예정입니다.
 
 ## 1. 개요 (Summary)
 본 명세서는 `my-space` 프론트엔드 환경에 도입되는 **SF 미래형 실시간 음성 비서 AI 워크스페이스(JARVIS Neural Core)**의 UI 구조, 음성 인터랙션 흐름, 클라이언트 상태 관리 및 백엔드 스트리밍 연동 규격을 정의합니다.

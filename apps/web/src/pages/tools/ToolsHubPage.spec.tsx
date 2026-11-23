@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { isMandatoryOfflineRoute } from '../../shared/pwa/offlinePolicy';
 import { ToolsHubPage } from './ToolsHubPage';
 import { TOOLS_CATALOG } from './toolsCatalog';
 
@@ -45,5 +46,27 @@ describe('ToolsHubPage (SCR-050)', () => {
       screen.getByRole('button', { name: '검색 필터 초기화' }),
     );
     expect(screen.getByRole('link', { name: 'PDF 병합 열기' })).toBeTruthy();
+  });
+
+  it('오프라인 프리캐시(precache) 도구는 offlinePolicy 필수 오프라인 경로와 일치하며 3종 배지를 구분 표시해야 한다', () => {
+    const precachePaths = TOOLS_CATALOG.filter(
+      (tool) => tool.offlineMode === 'precache',
+    )
+      .map((tool) => tool.path)
+      .sort();
+    const policyMandatoryToolPaths = TOOLS_CATALOG.filter((tool) =>
+      isMandatoryOfflineRoute(tool.path),
+    )
+      .map((tool) => tool.path)
+      .sort();
+
+    expect(precachePaths).toEqual(policyMandatoryToolPaths);
+    expect(precachePaths).toHaveLength(9);
+
+    renderHub('/tools');
+
+    expect(screen.getAllByText('오프라인 보장')).toHaveLength(9);
+    expect(screen.getAllByText('첫 방문 후 오프라인')).toHaveLength(6);
+    expect(screen.getAllByText('온라인 필요')).toHaveLength(3);
   });
 });

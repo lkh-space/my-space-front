@@ -1,7 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AuthProvider, CurrentUser } from '../../entities/auth';
+import { AuthProvider, CurrentUser, useCurrentUser } from '../../entities/auth';
+import * as authApi from '../../entities/auth/api/authApi';
 import * as aiClient from '../../entities/ai/api/aiClient';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { ToastProvider } from '../../shared/ui';
@@ -179,5 +180,81 @@ describe('AiWorkspacePage Component', () => {
       guestSandboxStore.setGuestMode(false);
       guestSandboxStore.resetToInitialSeed();
     }
+  });
+
+  it('세션 전환 시 registerSessionCleanup 실행으로 진행 중인 AI SSE 스트림을 중단하고 이후 토큰을 무시해야 한다', async () => {
+    vi.useRealTimers();
+    vi.spyOn(authApi, 'fetchCurrentUser')
+      .mockResolvedValueOnce({
+        username: 'owner-1',
+        displayName: 'Owner 1',
+        role: 'OWNER',
+      })
+      .mockResolvedValueOnce({
+        username: 'owner-2',
+        displayName: 'Owner 2',
+        role: 'OWNER',
+      });
+
+    vi.spyOn(aiClient, 'fetchNeuralSessions').mockResolvedValue([
+      {
+        id: 'sess-a',
+        title: '기존 세션',
+        status: 'LIVE',
+        createdAt: '2026-11-22T09:00:00.000Z',
+        updatedAt: '2026-11-22T09:00:00.000Z',
+      },
+    ]);
+
+    let capturedSignal: AbortSignal | undefined;
+    let capturedOnToken: ((delta: string) => void) | undefined;
+    const streamSpy = vi
+      .spyOn(aiClient, 'streamJarvisVoice')
+      .mockImplementation(async ({ signal, handlers }) => {
+        capturedSignal = signal;
+        capturedOnToken = handlers?.onToken;
+        return new Promise<void>(() => undefined);
+      });
+
+    const SessionSwitchButton = () => {
+      const { refetch } = useCurrentUser();
+      return (
+        <button type="button" onClick={() => void refetch()}>
+          세션 전환
+        </button>
+      );
+    };
+
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <SessionSwitchButton />
+          <AiWorkspacePage />
+        </ToastProvider>
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText('기존 세션')).toBeTruthy();
+
+    const input = screen.getByPlaceholderText(
+      '메시지를 입력하거나 후속 질문을 보내세요...',
+    );
+    fireEvent.change(input, { target: { value: '세션 가드 질문' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect(streamSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '세션 전환' }));
+
+    await waitFor(() => {
+      expect(capturedSignal?.aborted).toBe(true);
+    });
+
+    capturedOnToken?.('이전 세션 지연 토큰');
+    await Promise.resolve();
+    expect(screen.queryByText(/이전 세션 지연 토큰/)).toBeNull();
   });
 });

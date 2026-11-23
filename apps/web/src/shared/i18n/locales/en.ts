@@ -111,6 +111,8 @@ export const en: TranslationSchema = {
     langSwitchAria: 'Select language',
     notificationsTitle: 'Open notifications',
     notificationsAria: 'Notifications',
+    aiTitle: 'Open AI Assistant',
+    aiAria: 'AI Assistant',
     searchPlaceholder: 'Search tools or features...',
     searchAria: 'Search tools',
     clearSearchAria: 'Clear search query',

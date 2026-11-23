@@ -534,6 +534,10 @@
   background-color: var(--color-action-primary);
 }
 
+.header-icon-btn.mobile-only-action {
+  display: none;
+}
+
 /* Guest Notice Bar (FE-008 · DESIGN.md §5.4) */
 .guest-notice-bar {
   display: flex;
@@ -813,6 +817,10 @@
   .guest-reset-btn {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .header-icon-btn.mobile-only-action {
+    display: inline-flex;
   }
 
   /* Mobile Content Padding: prevents overlap with 56px + Safe Area 34px (=90px) bottom nav */

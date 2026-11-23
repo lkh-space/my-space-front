@@ -1,7 +1,7 @@
 ---
-status: review
+status: implemented
 owner: "@bob (Keunhyeok Lim)"
-last-updated: 2026-11-22
+last-updated: 2026-11-23
 ---
 
 # Cron 생성 및 해석기 사양서 (Cron Tools Specification)

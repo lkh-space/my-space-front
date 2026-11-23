@@ -11,6 +11,7 @@ import {
 import {
   formatNotificationDday,
   formatNotificationRelativeTime,
+  setOwnerHasUnreadNotifications,
   type NotificationItem,
 } from '../../../entities/notification';
 import {
@@ -326,6 +327,12 @@ export const HomeSummarySection: React.FC = () => {
         return;
       }
       setOwnerSummary(result);
+      if (result.unreadNotifications?.status === 'SUCCESS') {
+        setOwnerHasUnreadNotifications(
+          result.unreadNotifications.data.length > 0,
+          capturedGen,
+        );
+      }
     } catch (err) {
       if (
         controller.signal.aborted ||
@@ -403,6 +410,12 @@ export const HomeSummarySection: React.FC = () => {
         ...partial,
         updatedAt: partial.updatedAt,
       }));
+      if (partial.unreadNotifications?.status === 'SUCCESS') {
+        setOwnerHasUnreadNotifications(
+          partial.unreadNotifications.data.length > 0,
+          capturedGen,
+        );
+      }
     } catch (err) {
       if (sessionGenRef.current !== capturedGen) {
         return;

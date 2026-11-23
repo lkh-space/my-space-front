@@ -54,6 +54,8 @@ export const DocumentLibraryView: React.FC = () => {
 
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sessionGeneration = auth?.sessionGeneration ?? 0;
+  const registerSessionCleanup = auth?.registerSessionCleanup;
   const sandbox = useGuestSandbox();
   const {
     folders: sandboxFolders,
@@ -64,6 +66,9 @@ export const DocumentLibraryView: React.FC = () => {
   } = sandbox;
   const toast = useOptionalToast();
   const guestSampleAttemptedRef = useRef(false);
+  const sessionGenRef = useRef(sessionGeneration);
+  sessionGenRef.current = sessionGeneration;
+  const reloadDocsSeqRef = useRef(0);
 
   // 1. Data States
   const [folders, setFolders] = useState<FolderTreeNode[]>([]);
@@ -101,6 +106,15 @@ export const DocumentLibraryView: React.FC = () => {
 
   const prevFolderQueryRef = useRef<string | null>(folderFromUrl);
   const prevNoteIdQueryRef = useRef<string | null>(noteIdFromUrl);
+
+  useEffect(() => {
+    return registerSessionCleanup?.(() => {
+      reloadDocsSeqRef.current += 1;
+      setActionError(null);
+      setPendingDelete(null);
+      setSelectedDocDetail(null);
+    });
+  }, [registerSessionCleanup]);
 
   useEffect(() => {
     if (folderFromUrl === prevFolderQueryRef.current) return;
@@ -177,8 +191,10 @@ export const DocumentLibraryView: React.FC = () => {
       return;
     }
     guestSampleAttemptedRef.current = true;
+    const capturedGen = sessionGenRef.current;
     void fetchSpaceSample('notes')
       .then((payload) => {
+        if (sessionGenRef.current !== capturedGen) return;
         sandbox.store.applyServerSample('notes', payload);
       })
       .catch(() => {
@@ -191,12 +207,16 @@ export const DocumentLibraryView: React.FC = () => {
     if (isGuest) {
       return;
     }
+    const capturedGen = sessionGenRef.current;
     try {
       const [foldersRes, tagsRes, untaggedDocsRes] = await Promise.all([
         fetchFolders().catch(() => []),
         fetchTags().catch(() => []),
         fetchDocuments({ tag: '__untagged__', limit: 1 }).catch(() => ({ total: 0 })),
       ]);
+      if (sessionGenRef.current !== capturedGen) {
+        return;
+      }
       setFolders(foldersRes);
       setTags(tagsRes);
       setUntaggedCount(untaggedDocsRes.total);
@@ -207,17 +227,23 @@ export const DocumentLibraryView: React.FC = () => {
 
   useEffect(() => {
     void reloadFoldersAndTags();
-  }, [reloadFoldersAndTags]);
+  }, [reloadFoldersAndTags, sessionGeneration]);
 
   // 문서 목록 조회 (selectedDocId 의존성 제거로 중복 API 호출 차단)
   const reloadDocuments = useCallback(async () => {
     if (isGuest) {
       return;
     }
+    const capturedGen = sessionGenRef.current;
+    const reqSeq = ++reloadDocsSeqRef.current;
+    const isStale = () =>
+      sessionGenRef.current !== capturedGen || reloadDocsSeqRef.current !== reqSeq;
+
     setIsLoading(true);
     try {
       if (debouncedSearchQuery) {
         const searchRes = await searchDocuments(debouncedSearchQuery);
+        if (isStale()) return;
         const mapped: DocumentSummary[] = searchRes.items.map((item) => ({
           id: item.id,
           title: item.title,
@@ -241,6 +267,7 @@ export const DocumentLibraryView: React.FC = () => {
           sortBy,
           limit: 50,
         });
+        if (isStale()) return;
         setDocuments(docsRes.items);
         setSelectedDocId((prevId) =>
           prevId && docsRes.items.some((d) => d.id === prevId)
@@ -249,15 +276,19 @@ export const DocumentLibraryView: React.FC = () => {
         );
       }
     } catch {
-      setDocuments([]);
+      if (!isStale()) {
+        setDocuments([]);
+      }
     } finally {
-      setIsLoading(false);
+      if (!isStale()) {
+        setIsLoading(false);
+      }
     }
   }, [isGuest, selectedFolderId, selectedTag, sortBy, debouncedSearchQuery]);
 
   useEffect(() => {
     void reloadDocuments();
-  }, [reloadDocuments]);
+  }, [reloadDocuments, sessionGeneration]);
 
   // 선택된 문서의 상세 정보 로드 (Inspector용)
   useEffect(() => {
@@ -269,18 +300,23 @@ export const DocumentLibraryView: React.FC = () => {
       return;
     }
     let isMounted = true;
+    const capturedGen = sessionGenRef.current;
     fetchDocument(selectedDocId)
       .then((detail) => {
-        if (isMounted) setSelectedDocDetail(detail);
+        if (isMounted && sessionGenRef.current === capturedGen) {
+          setSelectedDocDetail(detail);
+        }
       })
       .catch(() => {
-        if (isMounted) setSelectedDocDetail(null);
+        if (isMounted && sessionGenRef.current === capturedGen) {
+          setSelectedDocDetail(null);
+        }
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isGuest, selectedDocId]);
+  }, [isGuest, selectedDocId, sessionGeneration]);
 
   // GUEST 모드 시 샌드박스 상태 동기화
   useEffect(() => {
@@ -374,9 +410,11 @@ export const DocumentLibraryView: React.FC = () => {
 
     setActionError(null);
     setIsImporting(true);
+    const capturedGen = sessionGenRef.current;
     try {
       if (isGuest) {
         const rawText = await file.text();
+        if (sessionGenRef.current !== capturedGen) return;
         const titleFromFilename =
           file.name.replace(/\.(md|markdown)$/i, '').trim() || '가져온 노트';
         const headingMatch = rawText.match(/^#\s+(.+)$/m);
@@ -390,10 +428,13 @@ export const DocumentLibraryView: React.FC = () => {
         toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
       } else {
         const created = await importDocument(file, selectedFolderId);
+        if (sessionGenRef.current !== capturedGen) return;
         await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
+        if (sessionGenRef.current !== capturedGen) return;
         setSelectedDocId(created.id);
       }
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       const msg =
         err instanceof Error
           ? err.message
@@ -401,7 +442,9 @@ export const DocumentLibraryView: React.FC = () => {
       setActionError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
     } finally {
-      setIsImporting(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsImporting(false);
+      }
       e.target.value = '';
     }
   };
@@ -438,10 +481,12 @@ export const DocumentLibraryView: React.FC = () => {
 
   const confirmPendingDelete = useCallback(async () => {
     if (!pendingDelete) return;
+    const capturedGen = sessionGenRef.current;
     setIsConfirmingDelete(true);
     try {
       if (pendingDelete.type === 'doc') {
         await deleteDocument(pendingDelete.id);
+        if (sessionGenRef.current !== capturedGen) return;
         setSelectedDocId((prev) => (prev === pendingDelete.id ? null : prev));
         setPendingDelete(null);
         toast?.showToast({
@@ -451,6 +496,7 @@ export const DocumentLibraryView: React.FC = () => {
         await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
       } else {
         await deleteFolder(pendingDelete.id);
+        if (sessionGenRef.current !== capturedGen) return;
         setSelectedFolderId((prev) => (prev === pendingDelete.id ? null : prev));
         setPendingDelete(null);
         toast?.showToast({
@@ -458,9 +504,11 @@ export const DocumentLibraryView: React.FC = () => {
           message: '폴더가 삭제되었습니다.',
         });
         await reloadFoldersAndTags();
+        if (sessionGenRef.current !== capturedGen) return;
         await reloadDocuments();
       }
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       const fallbackMsg =
         pendingDelete.type === 'doc'
           ? t('markdownDocs.library.deleteDocFailed')
@@ -470,7 +518,9 @@ export const DocumentLibraryView: React.FC = () => {
       setActionError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
     } finally {
-      setIsConfirmingDelete(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsConfirmingDelete(false);
+      }
     }
   }, [pendingDelete, reloadDocuments, reloadFoldersAndTags, t, toast]);
 
@@ -845,10 +895,12 @@ export const DocumentLibraryView: React.FC = () => {
             });
             return;
           }
+          const capturedGen = sessionGenRef.current;
           try {
             setActionError(null);
             await exportDocumentPdf(id, undefined, `${selectedDocDetail?.title || 'document'}.pdf`);
           } catch (err: unknown) {
+            if (sessionGenRef.current !== capturedGen) return;
             const msg = err instanceof Error ? err.message : 'PDF 다운로드에 실패했습니다.';
             setActionError(msg);
             toast?.showToast({ variant: 'danger', message: msg });

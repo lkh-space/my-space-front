@@ -30,6 +30,10 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
 }) => {
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sessionGeneration = auth?.sessionGeneration ?? 0;
+  const registerSessionCleanup = auth?.registerSessionCleanup;
+  const sessionGenRef = useRef(sessionGeneration);
+  sessionGenRef.current = sessionGeneration;
   const sandbox = useGuestSandbox();
   const { createNote: sandboxCreateNote } = sandbox;
   const toast = useOptionalToast();
@@ -38,6 +42,12 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
     title: string;
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    return registerSessionCleanup?.(() => {
+      setActionFeedback(null);
+    });
+  }, [registerSessionCleanup]);
 
   const {
     engineState,
@@ -60,7 +70,12 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
     sendFollowUpText,
     clearMessages,
     createNewSession,
-  } = useAiStream({ isGuest, initialSessionId: sessionIdFromUrl });
+  } = useAiStream({
+    isGuest,
+    initialSessionId: sessionIdFromUrl,
+    sessionGeneration,
+    registerSessionCleanup,
+  });
 
   useEffect(() => {
     if (!isGuest && activeSessionId && onSyncSessionQuery && !sessionIdFromUrl) {
@@ -179,6 +194,7 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
         return;
       }
 
+      const capturedGen = sessionGenRef.current;
       try {
         setActionFeedback(null);
         await createDocument({
@@ -186,6 +202,7 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
           content,
           tags: ['ai-assistant', 'ai-note'],
         });
+        if (sessionGenRef.current !== capturedGen) return;
         addRecentTask(
           {
             title: `${title}.md`,
@@ -206,6 +223,7 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
           message: successMsg,
         });
       } catch (err) {
+        if (sessionGenRef.current !== capturedGen) return;
         const msg =
           err instanceof Error
             ? err.message

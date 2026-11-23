@@ -1,7 +1,7 @@
 ---
-status: review
+status: implemented
 owner: "@bob (Keunhyeok Lim)"
-last-updated: 2026-11-22
+last-updated: 2026-11-23
 ---
 
 # 피드 리더 화면 및 인터랙션 사양서 (Feed Reader Specification)

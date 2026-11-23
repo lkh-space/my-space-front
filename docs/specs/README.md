@@ -47,15 +47,15 @@
 
 | 스펙 문서 | 기능/화면 요약 | 상태 |
 | :--- | :--- | :--- |
-| [feed-reader](./feed-reader.md) | 공간 › 피드 리더 사양서 (RSS 수집, 본문 추출, 모두 읽음, 키워드 필터 설정 팝업) | review |
-| [schedule-manager](./schedule-manager.md) | 공간 › 관리 사양서 (정기 결제, 고정 만료일, D-day 공통 날짜 모델 3유형) | review |
-| [cron-tools](./cron-tools.md) | 도구 › Cron 생성 및 해석기 사양서 (자연어 양방향 빌더, 5회 예정 시각, PWA 오프라인) | review |
+| [feed-reader](./feed-reader.md) | 공간 › 피드 리더 사양서 (RSS 수집, 본문 추출, 모두 읽음, 키워드 필터 설정 팝업) | implemented |
+| [schedule-manager](./schedule-manager.md) | 공간 › 관리 사양서 (정기 결제, 고정 만료일, D-day 공통 날짜 모델 3유형) | implemented |
+| [cron-tools](./cron-tools.md) | 도구 › Cron 생성 및 해석기 사양서 (자연어 양방향 빌더, 5회 예정 시각, PWA 오프라인) | implemented |
 | [dashboard](./dashboard.md) | 대시보드 및 공통 워크스페이스 셸 사양서 (네비게이션 셸, 벤토 그리드, 분할 모니터링) | implemented |
 | [responsive-layout](./responsive-layout.md) | 반응형 워크스페이스 셸 및 대시보드 사양서 (Desktop/Tablet/Mobile 셸 전환, 바텀바, 그리드 리플로우) | implemented |
 | [pdf-tools](./pdf-tools.md) | PDF 조작 유틸리티 화면 및 인터랙션 사양서 (병합, 범위/전체 분할, 암호 해제) | implemented |
 | [dbml-tools](./dbml-tools.md) | DBML 스키마 변환기 및 인터랙티브 ERD 시각화 사양서 | implemented |
 | [markdown-docs](./markdown-docs.md) | 마크다운 문서 스튜디오 및 지식 저장소 사양서 (3대 화면, 리비전 이력, 전문 검색) | implemented |
-| [ai-workspace](./ai-workspace.md) | J.A.R.V.I.S. AI 워크스페이스 및 음성/텍스트 어시스턴트 사양서 (STT/TTS, 뉴럴 코어, 메모리 볼트) | implemented |
+| [ai-workspace](./ai-workspace.md) | AI 워크스페이스 및 음성/텍스트 어시스턴트 사양서 (구 v1 J.A.R.V.I.S. 기반 — v2 개편으로 대체) | deprecated |
 | [authelia-sso-integration](./authelia-sso-integration.md) | Authelia ForwardAuth 기반 SSO 인증 게이트 및 세션 상태 관리 사양서 | implemented |
 | [system-version-check](./system-version-check.md) | 시스템 버전 확인 및 다중 서버 헬스체크 사양서 | implemented |
 | [version-endpoint](./version-endpoint.md) | 백엔드 시스템 버전 확인 엔드포인트 연동 사양서 | implemented |

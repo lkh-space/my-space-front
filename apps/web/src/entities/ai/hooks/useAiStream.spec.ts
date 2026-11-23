@@ -306,7 +306,7 @@ describe('useAiStream Hook', () => {
 
       // 시스템 알림 메시지 확인
       const errorMsg = result.current.messages.find(
-        (m) => m.role === 'assistant' && m.content.includes('[J.A.R.V.I.S. 시스템 알림] 백엔드 응답에 실패했습니다')
+        (m) => m.role === 'assistant' && m.content.includes('[AI 어시스턴트 알림] 백엔드 응답에 실패했습니다')
       );
       expect(errorMsg).toBeDefined();
     });

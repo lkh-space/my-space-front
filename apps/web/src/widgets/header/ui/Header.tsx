@@ -1,6 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useOptionalCurrentUser } from '../../../entities/auth';
+import {
+  resetOwnerUnreadNotifications,
+  useOwnerHasUnreadNotifications,
+} from '../../../entities/notification';
+import { useGuestSandbox } from '../../../entities/sandbox';
 import {
   getBreadcrumbByPath,
   normalizePathname,
@@ -16,11 +22,33 @@ export const Header: React.FC<HeaderProps> = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
+  const auth = useOptionalCurrentUser();
+  const sandbox = useGuestSandbox();
+  const ownerHasUnread = useOwnerHasUnreadNotifications(
+    auth?.sessionGeneration ?? null,
+  );
+  const registerSessionCleanup = auth?.registerSessionCleanup;
+
+  useEffect(() => {
+    return registerSessionCleanup?.(resetOwnerUnreadNotifications);
+  }, [registerSessionCleanup]);
 
   const currentLang = i18n.resolvedLanguage === 'en' ? 'EN' : 'KR';
   const normalizedPath = normalizePathname(location.pathname);
   const showToolsSearch = normalizedPath === '/tools';
   const isNotificationsActive = normalizedPath === '/notifications';
+  const isAiActive =
+    normalizedPath === '/spaces/ai' ||
+    normalizedPath.startsWith('/spaces/ai/') ||
+    normalizedPath === '/ai' ||
+    normalizedPath.startsWith('/ai/');
+  const hasUnreadNotifications = !auth?.user
+    ? false
+    : auth.isGuest && !auth.isOwner
+      ? sandbox.notifications.some((item) => !item.isRead)
+      : auth.isOwner
+        ? ownerHasUnread
+        : false;
   const searchQuery = searchParams.get('q') ?? '';
   const { category, page } = getBreadcrumbByPath(
     location.pathname,
@@ -134,6 +162,19 @@ export const Header: React.FC<HeaderProps> = () => {
           </button>
         </div>
 
+        {/* Mobile-only AI Assistant Entry (<= 767px, DSN-002 / DSN-006) */}
+        <Link
+          to="/spaces/ai"
+          className={`header-icon-btn mobile-only-action ${isAiActive ? 'active' : ''}`}
+          title={t('header.aiTitle')}
+          aria-label={t('header.aiAria')}
+          aria-current={isAiActive ? 'page' : undefined}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            smart_toy
+          </span>
+        </Link>
+
         {/* Notifications Link (/notifications, SCR-002) */}
         <Link
           to="/notifications"
@@ -141,11 +182,14 @@ export const Header: React.FC<HeaderProps> = () => {
           title={t('header.notificationsTitle')}
           aria-label={t('header.notificationsAria')}
           aria-current={isNotificationsActive ? 'page' : undefined}
+          data-has-unread={hasUnreadNotifications ? 'true' : 'false'}
         >
           <span className="material-symbols-outlined" aria-hidden="true">
             notifications
           </span>
-          <span className="header-notification-dot" aria-hidden="true" />
+          {hasUnreadNotifications && (
+            <span className="header-notification-dot" aria-hidden="true" />
+          )}
         </Link>
 
         {/* System Version & Service Health Chip */}

@@ -105,6 +105,8 @@ export const ko = {
     langSwitchAria: '언어 선택',
     notificationsTitle: '알림함 열기',
     notificationsAria: '알림함',
+    aiTitle: 'AI 어시스턴트 열기',
+    aiAria: 'AI 어시스턴트',
     searchPlaceholder: '도구 이름이나 기능 검색...',
     searchAria: '도구 검색',
     clearSearchAria: '검색어 지우기',

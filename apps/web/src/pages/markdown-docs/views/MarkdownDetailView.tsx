@@ -45,8 +45,21 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
 
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sessionGeneration = auth?.sessionGeneration ?? 0;
+  const registerSessionCleanup = auth?.registerSessionCleanup;
   const sandbox = useGuestSandbox();
   const toast = useOptionalToast();
+  const sessionGenRef = useRef(sessionGeneration);
+  sessionGenRef.current = sessionGeneration;
+
+  useEffect(() => {
+    return registerSessionCleanup?.(() => {
+      setDoc(null);
+      setFolders([]);
+      setActionError(null);
+      setIsDeleteConfirmOpen(false);
+    });
+  }, [registerSessionCleanup]);
 
   const documentId = propDocumentId || paramId || '';
   const onNavigateBack = useCallback(() => {
@@ -134,17 +147,22 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   const guestSampleHydratedRef = useRef(false);
 
   const loadDocumentData = useCallback(async () => {
+    const capturedGen = sessionGenRef.current;
     if (isGuest) {
       if (!sandbox.isHydratedFromServer && !guestSampleHydratedRef.current) {
         guestSampleHydratedRef.current = true;
         try {
           const payload = await fetchSpaceSample('notes');
-          sandbox.store.applyServerSample('notes', payload);
+          if (sessionGenRef.current === capturedGen) {
+            sandbox.store.applyServerSample('notes', payload);
+          }
         } catch {
           // 번들 시드 유지
         }
       }
-      setLoading(false);
+      if (sessionGenRef.current === capturedGen) {
+        setLoading(false);
+      }
       return;
     }
 
@@ -155,18 +173,22 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
         markdownApi.getDocument(documentId),
         markdownApi.getFolders(),
       ]);
+      if (sessionGenRef.current !== capturedGen) return;
       setDoc(docRes);
       setFolders(foldersRes);
     } catch (err) {
+      if (sessionGenRef.current !== capturedGen) return;
       setError(err instanceof Error ? err.message : '문서를 불러오지 못했습니다.');
     } finally {
-      setLoading(false);
+      if (sessionGenRef.current === capturedGen) {
+        setLoading(false);
+      }
     }
   }, [documentId, isGuest, sandbox.isHydratedFromServer, sandbox.store]);
 
   useEffect(() => {
     void loadDocumentData();
-  }, [loadDocumentData]);
+  }, [loadDocumentData, sessionGeneration]);
 
   // GUEST 모드 시 샌드박스 스토어에서 실시간 파생
   useEffect(() => {
@@ -262,19 +284,25 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       });
       return;
     }
+    const capturedGen = sessionGenRef.current;
     try {
       setActionError(null);
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewRef.current, doc.content);
+      if (sessionGenRef.current !== capturedGen) return;
       console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
       await exportDocumentPdf(doc.id, assets, `${doc.title || 'document'}.pdf`);
+      if (sessionGenRef.current !== capturedGen) return;
       showToast('PDF 파일이 성공적으로 다운로드되었습니다.');
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       const msg = err instanceof Error ? err.message : 'PDF 다운로드에 실패했습니다.';
       setActionError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
     } finally {
-      setIsExportingPdf(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsExportingPdf(false);
+      }
     }
   };
 
@@ -293,9 +321,11 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
 
   const confirmDeleteDoc = async () => {
     if (!doc) return;
+    const capturedGen = sessionGenRef.current;
     try {
       setIsDeletingDoc(true);
       await deleteDocument(doc.id);
+      if (sessionGenRef.current !== capturedGen) return;
       setIsDeleteConfirmOpen(false);
       toast?.showToast({
         variant: 'success',
@@ -303,12 +333,15 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       });
       onNavigateBack();
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       const msg = err instanceof Error ? err.message : '문서 삭제 실패';
       setIsDeleteConfirmOpen(false);
       setActionError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
     } finally {
-      setIsDeletingDoc(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsDeletingDoc(false);
+      }
     }
   };
 

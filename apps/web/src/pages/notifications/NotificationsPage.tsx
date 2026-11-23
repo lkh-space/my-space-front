@@ -14,6 +14,7 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  setOwnerHasUnreadNotifications,
   type NotificationFilter,
   type NotificationItem,
 } from '../../entities/notification';
@@ -97,6 +98,8 @@ export const NotificationsPage: React.FC = () => {
 
   const sessionGenRef = useRef(sessionGeneration);
   sessionGenRef.current = sessionGeneration;
+  const ownerItemsRef = useRef<NotificationItem[]>(ownerItems);
+  ownerItemsRef.current = ownerItems;
   const activeFetchControllerRef = useRef<AbortController | null>(null);
   const sampleHydratedAttemptedRef = useRef<boolean>(false);
 
@@ -133,6 +136,12 @@ export const NotificationsPage: React.FC = () => {
         setOwnerItems(result.items);
         setNextCursor(result.meta.nextCursor);
         setHasMore(result.meta.hasMore);
+        setOwnerHasUnreadNotifications(
+          currentFilter === 'unread'
+            ? result.items.length > 0
+            : result.items.some((item) => !item.isRead),
+          capturedGen,
+        );
       } catch (err) {
         if (
           controller.signal.aborted ||
@@ -324,17 +333,22 @@ export const NotificationsPage: React.FC = () => {
         return;
       }
 
-      setOwnerItems((prev) => {
-        const updatedList = prev.map((entry) =>
-          entry.id === item.id
-            ? { ...entry, isRead: updated.isRead }
-            : entry,
-        );
-        if (filter === 'unread' && updated.isRead) {
-          return updatedList.filter((entry) => entry.id !== item.id);
-        }
-        return updatedList;
-      });
+      const updatedList = ownerItemsRef.current.map((entry) =>
+        entry.id === item.id
+          ? { ...entry, isRead: updated.isRead }
+          : entry,
+      );
+      const nextItems =
+        filter === 'unread' && updated.isRead
+          ? updatedList.filter((entry) => entry.id !== item.id)
+          : updatedList;
+      setOwnerItems(nextItems);
+      setOwnerHasUnreadNotifications(
+        !updated.isRead ||
+          nextItems.some((entry) => !entry.isRead) ||
+          (filter === 'unread' && hasMore),
+        capturedGen,
+      );
     } catch (err) {
       if (sessionGenRef.current !== capturedGen) {
         return;
@@ -386,6 +400,7 @@ export const NotificationsPage: React.FC = () => {
         }
         return prev.map((entry) => ({ ...entry, isRead: true }));
       });
+      setOwnerHasUnreadNotifications(false, capturedGen);
 
       toast?.showToast({
         variant: 'success',
@@ -425,8 +440,18 @@ export const NotificationsPage: React.FC = () => {
           message: GUEST_TOAST_MESSAGE,
         });
       } else if (isOwner) {
+        const capturedGen = sessionGenRef.current;
         try {
           await markNotificationRead(item.id, true);
+          if (sessionGenRef.current === capturedGen) {
+            setOwnerHasUnreadNotifications(
+              ownerItemsRef.current.some(
+                (entry) => entry.id !== item.id && !entry.isRead,
+              ) ||
+                (filter === 'unread' && hasMore),
+              capturedGen,
+            );
+          }
         } catch {
           // 읽음 처리 실패 시에도 대상 화면 이동은 유지
         }

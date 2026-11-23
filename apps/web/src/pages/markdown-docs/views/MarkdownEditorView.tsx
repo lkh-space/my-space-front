@@ -210,9 +210,13 @@ export const MarkdownEditorView: React.FC = () => {
   const basePath = resolveNotesBasePath(location.pathname);
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
+  const sessionGeneration = auth?.sessionGeneration ?? 0;
+  const registerSessionCleanup = auth?.registerSessionCleanup;
   const sandbox = useGuestSandbox();
   const toast = useOptionalToast();
   const isEditMode = Boolean(id);
+  const sessionGenRef = useRef(sessionGeneration);
+  sessionGenRef.current = sessionGeneration;
 
   // Document Fields
   const [title, setTitle] = useState('');
@@ -373,24 +377,41 @@ export const MarkdownEditorView: React.FC = () => {
       });
       return;
     }
+    const capturedGen = sessionGenRef.current;
     try {
       setEditorError(null);
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewContainerRef.current, content);
+      if (sessionGenRef.current !== capturedGen) return;
       console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
       await exportDocumentPdf(id, assets, `${title || 'document'}.pdf`);
+      if (sessionGenRef.current !== capturedGen) return;
       toast?.showToast({
         variant: 'success',
         message: 'PDF 파일이 성공적으로 다운로드되었습니다.',
       });
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       const message = err instanceof Error ? err.message : 'PDF 내보내기에 실패했습니다.';
       setEditorError(message);
       toast?.showToast({ variant: 'danger', message });
     } finally {
-      setIsExportingPdf(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsExportingPdf(false);
+      }
     }
   };
+
+  useEffect(() => {
+    return registerSessionCleanup?.(() => {
+      if (saveStatusTimerRef.current) {
+        clearTimeout(saveStatusTimerRef.current);
+        saveStatusTimerRef.current = null;
+      }
+      setEditorError(null);
+      setSaveStatus('idle');
+    });
+  }, [registerSessionCleanup]);
 
   useEffect(() => {
     return () => {
@@ -423,8 +444,11 @@ export const MarkdownEditorView: React.FC = () => {
       return;
     }
 
+    let isMounted = true;
+    const capturedGen = sessionGenRef.current;
     fetchDocument(id)
       .then((doc) => {
+        if (!isMounted || sessionGenRef.current !== capturedGen) return;
         setTitle(doc.title || 'Untitled');
         setIsTitleManuallyEdited(true);
         setContent(doc.content);
@@ -436,11 +460,16 @@ export const MarkdownEditorView: React.FC = () => {
         setCurrentVersion(doc.currentVersion);
       })
       .catch((err) => {
+        if (!isMounted || sessionGenRef.current !== capturedGen) return;
         const message = err instanceof Error ? err.message : '문서를 불러오지 못했습니다.';
         setEditorError(message);
         toast?.showToast({ variant: 'danger', message });
       });
-  }, [id, isGuest, sandbox.notes, navigate, basePath, toast]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id, isGuest, sandbox.notes, navigate, basePath, toast, sessionGeneration]);
 
   // 폴더 목록 로드
   useEffect(() => {
@@ -448,12 +477,23 @@ export const MarkdownEditorView: React.FC = () => {
       setFolders(buildSandboxFolderTree(sandbox.folders));
       return;
     }
+    let isMounted = true;
+    const capturedGen = sessionGenRef.current;
     fetchFolders()
-      .then((data) => setFolders(data))
+      .then((data) => {
+        if (isMounted && sessionGenRef.current === capturedGen) {
+          setFolders(data);
+        }
+      })
       .catch((err) => {
-        console.warn('폴더 목록 로드 실패:', err);
+        if (isMounted && sessionGenRef.current === capturedGen) {
+          console.warn('폴더 목록 로드 실패:', err);
+        }
       });
-  }, [isGuest, sandbox.folders]);
+    return () => {
+      isMounted = false;
+    };
+  }, [isGuest, sandbox.folders, sessionGeneration]);
 
   // 태그 추가 (상단 칩 및 본문 Frontmatter 동시 갱신)
   const handleAddTag = () => {
@@ -503,6 +543,7 @@ export const MarkdownEditorView: React.FC = () => {
     lastExtractedTagsRef.current = JSON.stringify(combinedTags);
     setContent(effectiveContent);
 
+    const capturedGen = sessionGenRef.current;
     try {
       if (isGuest) {
         if (isEditMode && id) {
@@ -532,6 +573,7 @@ export const MarkdownEditorView: React.FC = () => {
           folderId,
           tags: combinedTags,
         });
+        if (sessionGenRef.current !== capturedGen) return;
         setCurrentVersion(updated.currentVersion);
         setTags(updated.tags || combinedTags);
       } else {
@@ -541,21 +583,26 @@ export const MarkdownEditorView: React.FC = () => {
           folderId,
           tags: combinedTags,
         });
+        if (sessionGenRef.current !== capturedGen) return;
         navigate(`${basePath}/${created.id}`);
         return;
       }
+      if (sessionGenRef.current !== capturedGen) return;
       setSaveStatus('saved');
       if (saveStatusTimerRef.current) {
         clearTimeout(saveStatusTimerRef.current);
       }
       saveStatusTimerRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
     } catch (err: unknown) {
+      if (sessionGenRef.current !== capturedGen) return;
       setSaveStatus('error');
       const msg = err instanceof Error ? err.message : '저장에 실패했습니다.';
       setEditorError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
     } finally {
-      setIsSaving(false);
+      if (sessionGenRef.current === capturedGen) {
+        setIsSaving(false);
+      }
     }
   };
 
@@ -968,14 +1015,17 @@ export const MarkdownEditorView: React.FC = () => {
           initialVersion={historyInitialVersion}
           onClose={closeHistoryModal}
           onRestoreSuccess={() => {
+            const capturedGen = sessionGenRef.current;
             void fetchDocument(id)
               .then((doc) => {
+                if (sessionGenRef.current !== capturedGen) return;
                 setTitle(doc.title || 'Untitled');
                 setContent(doc.content);
                 setDebouncedPreviewContent(doc.content);
                 setCurrentVersion(doc.currentVersion);
               })
               .catch((err) => {
+                if (sessionGenRef.current !== capturedGen) return;
                 console.error('Failed to reload document after restore:', err);
               });
           }}

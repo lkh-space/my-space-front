@@ -26,6 +26,8 @@ import { AiVoiceWebSocketClient } from '../api/aiWebSocket';
 export interface UseAiStreamOptions {
   isGuest?: boolean;
   initialSessionId?: string | null;
+  sessionGeneration?: number;
+  registerSessionCleanup?: (fn: () => void) => () => void;
 }
 
 const GUEST_VIRTUAL_SESSION: NeuralStreamSession = {
@@ -62,6 +64,10 @@ function formatAudioTime(seconds: number): string {
 
 export function useAiStream(options: UseAiStreamOptions = {}) {
   const isGuest = Boolean(options.isGuest);
+  const sessionGeneration = options.sessionGeneration ?? 0;
+  const registerSessionCleanup = options.registerSessionCleanup;
+  const sessionGenRef = useRef<number>(sessionGeneration);
+  sessionGenRef.current = sessionGeneration;
   const {
     aiMessages: sandboxAiMessages,
     appendAiSampleTurn,
@@ -138,7 +144,12 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
     currentSessionIdRef,
     ensureSessionId,
     createNewSession,
-  } = useNeuralSessions(handleSessionReset, !isGuest, options.initialSessionId);
+  } = useNeuralSessions(
+    handleSessionReset,
+    !isGuest,
+    options.initialSessionId,
+    sessionGeneration,
+  );
 
   const interruptSpeech = useCallback(() => {
     cancelRecording();
@@ -170,6 +181,32 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
 
   interruptSpeechRef.current = interruptSpeech;
 
+  // 세션 전환 시 진행 중인 스트림/오디오/녹음/웹소켓 즉시 정리
+  useEffect(() => {
+    return registerSessionCleanup?.(() => {
+      wsClientRef.current?.disconnect();
+      wsClientRef.current = null;
+      cancelRecording();
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      stopAllAudioAndSpeech();
+      releaseMediaStream();
+      activeUserMsgIdRef.current = null;
+      recognizedTextBufferRef.current = '';
+      assistantTextAccumulatorRef.current = '';
+      setMessages([]);
+      setEngineState('IDLE');
+      setIsPlayingAudio(false);
+    });
+  }, [
+    cancelRecording,
+    registerSessionCleanup,
+    releaseMediaStream,
+    stopAllAudioAndSpeech,
+  ]);
+
   // 웹소켓 초기화 및 수명주기 관리 (GUEST 체험 모드에서는 서버 WebSocket 연결 차단)
   useEffect(() => {
     if (isGuest) {
@@ -182,6 +219,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
       };
     }
 
+    const capturedGen = sessionGenRef.current;
     const wsClient = new AiVoiceWebSocketClient();
 
     wsClient.setCallbacks({
@@ -189,6 +227,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
         // 세션 연결 준비 완료
       },
       onTranscription: (event) => {
+        if (sessionGenRef.current !== capturedGen) return;
         // 웹소켓 서버로부터 실시간 전사 수신 시 UI 반영
         const targetId = activeUserMsgIdRef.current;
         if (targetId && event.text) {
@@ -201,10 +240,12 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
         }
       },
       onToken: (delta) => {
+        if (sessionGenRef.current !== capturedGen) return;
         assistantTextAccumulatorRef.current += delta;
       },
       onError: (errMsg) => {
-        console.warn('[J.A.R.V.I.S. WS]', errMsg);
+        if (sessionGenRef.current !== capturedGen) return;
+        console.warn('[AI WS]', errMsg);
       },
     });
 
@@ -219,7 +260,13 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
       stopAllAudioAndSpeech();
       releaseMediaStream();
     };
-  }, [cancelRecording, isGuest, releaseMediaStream, stopAllAudioAndSpeech]);
+  }, [
+    cancelRecording,
+    isGuest,
+    releaseMediaStream,
+    sessionGeneration,
+    stopAllAudioAndSpeech,
+  ]);
 
   const toggleMicMute = useCallback(() => {
     const nextMuted = !audioSettings.isMicMuted;
@@ -404,8 +451,11 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
       }
 
       const targetSessionId = ensureSessionId();
+      const capturedGen = sessionGenRef.current;
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
+      const isStaleOrAborted = () =>
+        abortController.signal.aborted || sessionGenRef.current !== capturedGen;
 
       let hasReceivedTokens = false;
 
@@ -423,6 +473,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
           signal: abortController.signal,
           handlers: {
             onTranscription: (transcribedText) => {
+              if (isStaleOrAborted()) return;
               // 백엔드의 MockSttProvider가 보낸 하드코딩 더미 텍스트는 무시하고,
               // 클라이언트에서 실제 음성 인식을 하지 못했을 때만 백엔드 전사를 적용합니다.
               const isMockText =
@@ -436,6 +487,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               }
             },
             onBenchmark: (benchmark) => {
+              if (isStaleOrAborted()) return;
               setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMsgId ? { ...msg, benchmarkDelta: benchmark } : msg
@@ -443,6 +495,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               );
             },
             onContextRef: (contexts) => {
+              if (isStaleOrAborted()) return;
               setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMsgId ? { ...msg, contexts } : msg
@@ -450,6 +503,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               );
             },
             onToken: (delta) => {
+              if (isStaleOrAborted()) return;
               if (!hasReceivedTokens) {
                 hasReceivedTokens = true;
                 const ttft = Math.round(performance.now() - requestStartTime);
@@ -471,6 +525,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               );
             },
             onAudioComplete: (audioData) => {
+              if (isStaleOrAborted()) return;
               setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMsgId
@@ -485,8 +540,11 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
             },
             onDone: () => {
               stopElapsedTimer();
+              if (abortControllerRef.current === abortController) {
+                abortControllerRef.current = null;
+              }
+              if (isStaleOrAborted()) return;
               setProcessingElapsedMs(0);
-              abortControllerRef.current = null;
               const totalDuration = Math.round(performance.now() - requestStartTime);
               setMessages((prev) =>
                 prev.map((msg) =>
@@ -508,8 +566,12 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               }
             },
             onError: (errMsg) => {
-              console.warn('[J.A.R.V.I.S. SSE 오류]', errMsg);
               stopElapsedTimer();
+              if (abortControllerRef.current === abortController) {
+                abortControllerRef.current = null;
+              }
+              if (isStaleOrAborted()) return;
+              console.warn('[AI SSE 오류]', errMsg);
               setProcessingElapsedMs(0);
               stopSpeaking();
               setMessages((prev) =>
@@ -517,7 +579,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
                   msg.id === assistantMsgId
                     ? {
                         ...msg,
-                        content: `[J.A.R.V.I.S. 시스템 알림] ${errMsg}`,
+                        content: `[AI 어시스턴트 알림] ${errMsg}`,
                       }
                     : msg
                 )
@@ -529,11 +591,14 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
         });
       } catch (err) {
         stopElapsedTimer();
+        if (abortControllerRef.current === abortController) {
+          abortControllerRef.current = null;
+        }
         setProcessingElapsedMs(0);
-        if (abortController.signal.aborted) {
+        if (isStaleOrAborted()) {
           return;
         }
-        console.error('[J.A.R.V.I.S. 통신 실패]', err);
+        console.error('[AI 통신 실패]', err);
         stopSpeaking();
         const errorMsg = err instanceof Error ? err.message : String(err);
         setMessages((prev) =>
@@ -541,7 +606,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
             msg.id === assistantMsgId
               ? {
                   ...msg,
-                  content: `[J.A.R.V.I.S. 시스템 알림] 백엔드 응답에 실패했습니다: ${errorMsg}`,
+                  content: `[AI 어시스턴트 알림] 백엔드 응답에 실패했습니다: ${errorMsg}`,
                 }
               : msg
           )

@@ -168,6 +168,10 @@
   color: var(--color-status-success);
 }
 
+.tool-scope-text.is-online-only .material-symbols-outlined {
+  color: var(--color-text-secondary);
+}
+
 .tool-open-label {
   display: inline-flex;
   align-items: center;

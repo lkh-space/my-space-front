@@ -13,6 +13,7 @@ export interface StatusBadgeProps {
   icon?: string;
   children: React.ReactNode;
   className?: string;
+  title?: string;
 }
 
 const DEFAULT_BADGE_ICONS: Record<StatusBadgeVariant, string> = {
@@ -32,11 +33,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   icon,
   children,
   className = '',
+  title,
 }) => {
   const iconName = icon ?? DEFAULT_BADGE_ICONS[variant];
 
   return (
-    <span className={`ui-status-badge ui-status-badge--${variant} ${className}`}>
+    <span
+      className={`ui-status-badge ui-status-badge--${variant} ${className}`}
+      title={title}
+    >
       <span
         className="material-symbols-outlined ui-status-badge-icon"
         aria-hidden="true"

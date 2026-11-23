@@ -6,6 +6,9 @@ decision-makers: [Keunhyeok Lim, AI Assistant]
 
 # 0005. 웹소켓(WebSocket) 기반 실시간 양방향 음성 비서(STT/TTS) 스트리밍 전환
 
+> [!NOTE]
+> 본 제안(proposed)은 v1 실시간 음성 스트리밍 검토 기록입니다. 통합 v2 아키텍처(`my-space-docs`) 기준 백엔드 v2 연동 시에는 `/api/v1/ai/chat/stream` 기반 HTTP SSE 단방향 스트리밍 계약으로 전환될 예정입니다.
+
 ## 맥락과 문제 정의 (Context and Problem Statement)
 
 기존 `my-space`의 J.A.R.V.I.S. AI 워크스페이스는 사용자가 스페이스바를 누르고 있는 동안 마이크 입력을 로컬에서 일괄 녹음한 뒤, 스페이스바를 떼면 `POST /api/v1/ai/voice/stream`으로 단발 업로드하고 그 결과를 HTTP Server-Sent Events(SSE)로 수신하는 구조였습니다.

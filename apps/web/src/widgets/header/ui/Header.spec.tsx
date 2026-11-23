@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 import { AuthProvider, CurrentUser } from '../../../entities/auth';
 import * as authApi from '../../../entities/auth/api/authApi';
+import {
+  resetOwnerUnreadNotifications,
+  setOwnerHasUnreadNotifications,
+} from '../../../entities/notification';
+import { guestSandboxStore } from '../../../entities/sandbox';
 import { setAppLanguage, LOCALE_STORAGE_KEY } from '../../../shared/i18n';
 
 const LocationProbe = () => {
@@ -15,6 +20,9 @@ describe('Header & UserProfileBadge Component', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     window.localStorage.clear();
+    resetOwnerUnreadNotifications();
+    guestSandboxStore.setGuestMode(false);
+    guestSandboxStore.resetToInitialSeed();
     await setAppLanguage('ko');
   });
 
@@ -172,5 +180,59 @@ describe('Header & UserProfileBadge Component', () => {
     expect(screen.getByTestId('location-search').textContent).toBe(
       '?category=dev',
     );
+  });
+
+  it('알림 점은 미인증 시 숨기고 OWNER/GUEST 미읽음 알림 상태에 따라 조건부로 표시해야 한다', () => {
+    const { container: anonContainer, unmount: unmountAnon } = renderWithProviders(
+      null,
+    );
+    expect(anonContainer.querySelector('.header-notification-dot')).toBeNull();
+    unmountAnon();
+
+    const localUser: CurrentUser = {
+      username: 'local-admin',
+      displayName: 'Local Developer',
+      email: 'dev@homelab.local',
+      groups: ['admins', 'dev'],
+    };
+    const { container: ownerContainer, unmount: unmountOwner } = renderWithProviders(
+      localUser,
+    );
+    expect(ownerContainer.querySelector('.header-notification-dot')).toBeNull();
+
+    act(() => {
+      setOwnerHasUnreadNotifications(true, 0);
+    });
+    expect(ownerContainer.querySelector('.header-notification-dot')).toBeTruthy();
+
+    act(() => {
+      setOwnerHasUnreadNotifications(false, 0);
+    });
+    expect(ownerContainer.querySelector('.header-notification-dot')).toBeNull();
+    unmountOwner();
+
+    const guestUser: CurrentUser = {
+      username: 'guest',
+      displayName: 'Guest Reviewer',
+      email: 'guest@homelab.local',
+      groups: ['guests'],
+    };
+    guestSandboxStore.setGuestMode(true);
+    const { container: guestContainer } = renderWithProviders(guestUser);
+    expect(guestContainer.querySelector('.header-notification-dot')).toBeTruthy();
+
+    act(() => {
+      guestSandboxStore.markAllNotificationsAsRead();
+    });
+    expect(guestContainer.querySelector('.header-notification-dot')).toBeNull();
+  });
+
+  it('모바일 전용 AI 어시스턴트 진입 링크(/spaces/ai)를 포함하고 활성 경로에서 aria-current="page"를 설정해야 한다', () => {
+    renderWithProviders(null, ['/spaces/ai']);
+
+    const aiLink = screen.getByRole('link', { name: 'AI 어시스턴트' });
+    expect(aiLink.getAttribute('href')).toBe('/spaces/ai');
+    expect(aiLink.className).toContain('mobile-only-action');
+    expect(aiLink.getAttribute('aria-current')).toBe('page');
   });
 });

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthProvider, CurrentUser } from '../../entities/auth';
+import { AuthProvider, CurrentUser, useCurrentUser } from '../../entities/auth';
+import * as authApi from '../../entities/auth/api/authApi';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { ToastProvider } from '../../shared/ui';
 import { MarkdownDocsPage } from './MarkdownDocsPage';
@@ -521,5 +522,111 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       'noteId=doc-1',
     );
   }, 15000);
+
+  it('세션 전환(sessionGeneration 증가) 이후 지연 도착한 fetchDocuments 응답은 현재 세션 화면을 덮어쓰지 않아야 한다', async () => {
+    const markdown = await import('../../entities/markdown');
+    let resolveStaleDocs: (
+      value: Awaited<ReturnType<typeof markdown.fetchDocuments>>,
+    ) => void = () => undefined;
+    let listCallCount = 0;
+
+    vi.spyOn(authApi, 'fetchCurrentUser')
+      .mockResolvedValueOnce({
+        username: 'owner-1',
+        displayName: 'Owner 1',
+        role: 'OWNER',
+      })
+      .mockResolvedValueOnce({
+        username: 'owner-2',
+        displayName: 'Owner 2',
+        role: 'OWNER',
+      });
+
+    vi.spyOn(markdown, 'fetchDocuments').mockImplementation(async (params) => {
+      if (params?.tag === '__untagged__') {
+        return { items: [], total: 0, page: 1, limit: 1, totalPages: 0 };
+      }
+      listCallCount += 1;
+      if (listCallCount === 1) {
+        return new Promise((resolve) => {
+          resolveStaleDocs = resolve;
+        });
+      }
+      return {
+        items: [
+          {
+            id: 'doc-new',
+            title: '새 세션 문서',
+            folderId: null,
+            folderName: null,
+            tags: [],
+            currentVersion: 1,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 50,
+        totalPages: 1,
+      };
+    });
+
+    const SessionSwitchProbe = () => {
+      const { refetch } = useCurrentUser();
+      return (
+        <button type="button" onClick={() => void refetch()}>
+          세션 전환
+        </button>
+      );
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/docs']}>
+        <AuthProvider>
+          <ToastProvider>
+            <SessionSwitchProbe />
+            <Routes>
+              <Route path="docs/*" element={<MarkdownDocsPage />} />
+            </Routes>
+          </ToastProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(listCallCount).toBe(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '세션 전환' }));
+
+    expect(
+      (await screen.findAllByText('새 세션 문서')).length,
+    ).toBeGreaterThan(0);
+
+    resolveStaleDocs({
+      items: [
+        {
+          id: 'doc-stale',
+          title: '이전 세션 지연 문서',
+          folderId: null,
+          folderName: null,
+          tags: [],
+          currentVersion: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 50,
+      totalPages: 1,
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('새 세션 문서').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText('이전 세션 지연 문서')).toBeNull();
+  });
 });
 
