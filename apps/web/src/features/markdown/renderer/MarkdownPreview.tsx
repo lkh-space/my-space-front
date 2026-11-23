@@ -35,35 +35,34 @@ let mermaidIdCounter = 0;
  */
 export const mermaidSvgCache = new Map<string, string>();
 
-export const DARK_MERMAID_CONFIG = {
+export const LIGHT_MERMAID_CONFIG = {
   startOnLoad: false,
-  theme: 'dark' as const,
+  theme: 'base' as const,
   htmlLabels: false,
   themeVariables: {
-    darkMode: true,
-    // DESIGN.md 기반 표준 타이포그래피를 Mermaid 테마 측정 메트릭에 정확히 일치시킵니다.
-    // 불일치 시 Mermaid가 16px 기준으로 너비를 측정하여 박스 오른쪽이 텅 비어버리는 현상을 방지합니다.
+    darkMode: false,
+    // DESIGN.md 기반 표준 타이포그래피와 Clean Light Mode 팔레트 적용
     fontFamily:
-      "'Geist', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
+      "'Noto Sans KR', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
     fontSize: '13px',
-    background: '#09090b',
-    primaryColor: '#27272a',
-    primaryTextColor: '#f4f4f5',
-    primaryBorderColor: '#3f3f46',
-    lineColor: '#71717a',
-    secondaryColor: '#18181b',
-    tertiaryColor: '#12131a',
-    mainBkg: '#27272a',
-    nodeBorder: '#3f3f46',
-    nodeTextColor: '#f4f4f5',
-    textColor: '#f4f4f5',
-    titleColor: '#f4f4f5',
-    edgeLabelBackground: '#18181b',
-    actorTextColor: '#f4f4f5',
-    actorLineColor: '#71717a',
-    signalColor: '#71717a',
-    signalTextColor: '#f4f4f5',
-    labelTextColor: '#f4f4f5',
+    background: '#F7F8FA',
+    primaryColor: '#FFFFFF',
+    primaryTextColor: '#20242C',
+    primaryBorderColor: '#737D8C',
+    lineColor: '#596273',
+    secondaryColor: '#F1F5F9',
+    tertiaryColor: '#EEF2FF',
+    mainBkg: '#FFFFFF',
+    nodeBorder: '#737D8C',
+    nodeTextColor: '#20242C',
+    textColor: '#20242C',
+    titleColor: '#20242C',
+    edgeLabelBackground: '#FFFFFF',
+    actorTextColor: '#20242C',
+    actorLineColor: '#596273',
+    signalColor: '#596273',
+    signalTextColor: '#20242C',
+    labelTextColor: '#20242C',
   },
   flowchart: {
     // wrappingWidth에 Number.POSITIVE_INFINITY를 설정하면 Mermaid가 텍스트 길이에 맞춰 박스 크기를 100% 동적(Auto-fit)으로 확장합니다.
@@ -85,7 +84,7 @@ export async function getMermaid() {
   const mermaidModule = await import('mermaid');
   const mermaid = mermaidModule.default;
   if (!mermaidInitialized) {
-    mermaid.initialize(DARK_MERMAID_CONFIG);
+    mermaid.initialize(LIGHT_MERMAID_CONFIG);
     mermaidInitialized = true;
   }
   return mermaid;

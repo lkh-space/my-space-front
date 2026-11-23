@@ -163,11 +163,10 @@ describe('App', () => {
         { timeout: 5000 },
       );
 
-      expect(screen.getByText('PDF 처리 엔진')).toBeTruthy();
-      expect(screen.getByText('DBML 스키마 변환기')).toBeTruthy();
-      expect(screen.getByText('마크다운 문서 뷰어')).toBeTruthy();
-      expect(screen.getByText('최근 로컬 작업 이력')).toBeTruthy();
-      expect(screen.getByText('로컬 런타임 환경 상태')).toBeTruthy();
+      expect(screen.getByText('오늘의 브리핑')).toBeTruthy();
+      expect(screen.getByText('일정·갱신 현황')).toBeTruthy();
+      expect(screen.getByText('AI 워크스페이스 상태')).toBeTruthy();
+      expect(screen.getByText('빠른 도구 실행')).toBeTruthy();
     });
 
     it('모바일 하단 바텀 네비게이션이 v2 5개 탭으로 렌더링되어야 한다', () => {
@@ -253,7 +252,8 @@ describe('App', () => {
 
       await waitFor(
         () => {
-          expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
+          expect(screen.getByRole('heading', { name: '대화 기록' })).toBeTruthy();
+          expect(screen.getByText('대화 이력')).toBeTruthy();
         },
         { timeout: 5000 },
       );
@@ -492,7 +492,8 @@ describe('App', () => {
       renderApp(['/ai']);
       await waitFor(
         () => {
-          expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
+          expect(screen.getByRole('heading', { name: '대화 기록' })).toBeTruthy();
+          expect(screen.getByText('대화 이력')).toBeTruthy();
         },
         { timeout: 5000 },
       );
@@ -539,8 +540,12 @@ describe('App', () => {
         },
         { timeout: 5000 },
       );
-      expect(screen.getByText('Recent Local Tasks')).toBeTruthy();
-      expect(screen.getByText('Local Runtime Status')).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Real-time monitoring for local runtime environment and distributed utilities',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('Local Isolated Env')).toBeTruthy();
       expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
 
       const krBtn = screen.getByRole('button', { name: 'KR' });

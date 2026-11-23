@@ -43,7 +43,7 @@ export const PttInputBar: React.FC<PttInputBarProps> = ({
         >
           <span className={`ptt-status-dot ${isListening ? 'dot-pulse' : ''}`} />
           <span className="material-symbols-outlined text-[15px]">mic</span>
-          <span className="ptt-btn-label">{isListening ? 'Listening...' : 'PTT: Hold Space'}</span>
+          <span className="ptt-btn-label">{isListening ? '음성 듣는 중...' : '길게 눌러 말하기 (Space)'}</span>
         </button>
 
         {/* Query Input Field */}
@@ -81,19 +81,18 @@ export const PttInputBar: React.FC<PttInputBarProps> = ({
             aria-label="쿼리 전송"
             disabled={!inputText.trim()}
           >
-            <span>Send</span>
+            <span>전송</span>
             <span className="material-symbols-outlined text-[14px]">send</span>
           </button>
         </div>
       </form>
 
-      {/* Security & Token Context Subtext */}
+      {/* Context Notice Subtext */}
       <div className="ptt-footer-info">
         <span className="ptt-security-badge">
           <span className="material-symbols-outlined text-[13px]">lock</span>
-          <span>Private Neural Engine running locally via WebGPU/WASM. Zero remote telemetry.</span>
+          <span>홈랩 개인 컨텍스트 기반 AI 응답 · 텍스트 및 음성 입력 지원</span>
         </span>
-        <span className="ptt-token-metric">Tokens: 2,410 / 8,192 ctx</span>
       </div>
     </div>
   );

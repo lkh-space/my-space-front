@@ -25,6 +25,7 @@ import { AiVoiceWebSocketClient } from '../api/aiWebSocket';
 
 export interface UseAiStreamOptions {
   isGuest?: boolean;
+  initialSessionId?: string | null;
 }
 
 const GUEST_VIRTUAL_SESSION: NeuralStreamSession = {
@@ -133,10 +134,11 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
     sessions,
     activeSessionId,
     setActiveSessionId,
+    selectSession,
     currentSessionIdRef,
     ensureSessionId,
     createNewSession,
-  } = useNeuralSessions(handleSessionReset, !isGuest);
+  } = useNeuralSessions(handleSessionReset, !isGuest, options.initialSessionId);
 
   const interruptSpeech = useCallback(() => {
     cancelRecording();
@@ -704,12 +706,22 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
     setMessages([]);
   }, [interruptSpeech, isGuest, resetAiMessages]);
 
-  const handleCreateSession = useCallback(async () => {
+  const handleSelectSession = useCallback(
+    (sessionId: string) => {
+      if (isGuest) {
+        return;
+      }
+      selectSession(sessionId);
+    },
+    [isGuest, selectSession],
+  );
+
+  const handleCreateSession = useCallback(async (): Promise<string> => {
     if (isGuest) {
       resetAiMessages();
-      return;
+      return GUEST_VIRTUAL_SESSION.id;
     }
-    await createNewSession();
+    return createNewSession();
   }, [createNewSession, isGuest, resetAiMessages]);
 
   const guestMappedMessages = useMemo(
@@ -730,6 +742,7 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
     sessions: guestSessions,
     activeSessionId: isGuest ? GUEST_VIRTUAL_SESSION.id : activeSessionId,
     setActiveSessionId,
+    selectSession: handleSelectSession,
     messages: isGuest ? guestMappedMessages : messages,
     audioSettings,
     isPlayingAudio,

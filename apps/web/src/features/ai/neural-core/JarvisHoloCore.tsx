@@ -9,14 +9,28 @@ export const JarvisHoloCore: React.FC<JarvisHoloCoreProps> = ({ engineState }) =
   const getStatusLabel = () => {
     switch (engineState) {
       case 'LISTENING':
-        return 'CORE: LISTENING';
+        return '음성 듣는 중';
       case 'THINKING':
-        return 'CORE: PROCESSING';
+        return '응답 생성 중';
       case 'SPEAKING':
-        return 'CORE: ACTIVE';
+        return '음성 출력 중';
       case 'IDLE':
       default:
-        return 'CORE: STANDBY';
+        return '대기 중';
+    }
+  };
+
+  const getSubStatusLabel = () => {
+    switch (engineState) {
+      case 'LISTENING':
+        return '마이크 입력 수신 중';
+      case 'THINKING':
+        return '컨텍스트 분석 중';
+      case 'SPEAKING':
+        return '음성 안내 재생 중';
+      case 'IDLE':
+      default:
+        return '텍스트 · 음성 준비';
     }
   };
 
@@ -26,7 +40,7 @@ export const JarvisHoloCore: React.FC<JarvisHoloCoreProps> = ({ engineState }) =
   return (
     <div
       className="jarvis-core-stage"
-      aria-label="JARVIS Holographic Neural Core"
+      aria-label="AI 어시스턴트 상태 코어"
       role="region"
     >
       {/* Outer Telemetry Reticle Rings */}
@@ -150,11 +164,11 @@ export const JarvisHoloCore: React.FC<JarvisHoloCoreProps> = ({ engineState }) =
           <circle cx="100" cy="140" fill="#ca8100" r="3" />
         </svg>
 
-        {/* Holographic Center Readout HUD */}
+        {/* Center Status HUD */}
         <div className="holo-hud-overlay">
           <span className="hud-label-status">{getStatusLabel()}</span>
-          <span className="hud-title-core">J.A.R.V.I.S.</span>
-          <span className="hud-synapse-rate">98.4% SYNAPSE</span>
+          <span className="hud-title-core">AI 어시스턴트</span>
+          <span className="hud-synapse-rate">{getSubStatusLabel()}</span>
         </div>
       </div>
     </div>

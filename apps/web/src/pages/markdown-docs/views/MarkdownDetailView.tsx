@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
 import { useOptionalCurrentUser } from '../../../entities/auth';
@@ -15,7 +15,7 @@ import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { MarkdownPreview, TocItem } from '../../../features/markdown/renderer/MarkdownPreview';
 import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
-import { InlineCallout, useOptionalToast } from '../../../shared/ui';
+import { Button, InlineCallout, ModalDialog, useOptionalToast } from '../../../shared/ui';
 import { StickyToc } from '../components/StickyToc';
 import {
   buildSandboxFolderTree,
@@ -39,6 +39,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   const { id: paramId } = useParams<{ id: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useTranslation();
   const basePath = resolveNotesBasePath(location.pathname);
 
@@ -71,13 +72,46 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
   const [folders, setFolders] = useState<FolderDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [isDeletingDoc, setIsDeletingDoc] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
   const [headings, setHeadings] = useState<TocItem[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isRevisionModalOpen = Boolean(
+    !isGuest && searchParams.get('modal') === 'version-diff',
+  );
+  const parsedVersionParam = Number.parseInt(
+    searchParams.get('versionId') ?? '',
+    10,
+  );
+  const historyInitialVersion = Number.isFinite(parsedVersionParam)
+    ? parsedVersionParam
+    : null;
+
+  const openRevisionModal = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('modal', 'version-diff');
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const closeRevisionModal = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('modal');
+        next.delete('versionId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   useEffect(() => {
     return () => {
@@ -229,6 +263,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       return;
     }
     try {
+      setActionError(null);
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewRef.current, doc.content);
       console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
@@ -236,13 +271,14 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       showToast('PDF 파일이 성공적으로 다운로드되었습니다.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'PDF 다운로드에 실패했습니다.';
-      alert(msg);
+      setActionError(msg);
+      toast?.showToast({ variant: 'danger', message: msg });
     } finally {
       setIsExportingPdf(false);
     }
   };
 
-  // 문서 삭제
+  // 문서 삭제 요청 (모달 확인 오픈)
   const handleDeleteDoc = async () => {
     if (!doc) return;
     if (isGuest) {
@@ -251,13 +287,28 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       onNavigateBack();
       return;
     }
-    if (!window.confirm('정말 이 문서를 삭제하시겠습니까?')) return;
+    setActionError(null);
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const confirmDeleteDoc = async () => {
+    if (!doc) return;
     try {
+      setIsDeletingDoc(true);
       await deleteDocument(doc.id);
+      setIsDeleteConfirmOpen(false);
+      toast?.showToast({
+        variant: 'success',
+        message: '문서가 삭제되었습니다.',
+      });
       onNavigateBack();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '문서 삭제 실패';
-      alert(msg);
+      setIsDeleteConfirmOpen(false);
+      setActionError(msg);
+      toast?.showToast({ variant: 'danger', message: msg });
+    } finally {
+      setIsDeletingDoc(false);
     }
   };
 
@@ -352,6 +403,25 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       {/* DOCUMENT MAIN CONTENT WITH STICKY TOC (Stitch Exact Match)                */}
       {/* ========================================================================= */}
       <main className="flex-1 overflow-y-auto relative">
+        {actionError && (
+          <div className="max-w-7xl mx-auto px-6 pt-4">
+            <InlineCallout
+              variant="danger"
+              title="문서 작업 오류"
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setActionError(null)}
+                >
+                  닫기
+                </Button>
+              }
+            >
+              {actionError}
+            </InlineCallout>
+          </div>
+        )}
         {isGuest && (
           <div className="max-w-7xl mx-auto px-6 pt-4">
             <InlineCallout variant="info" title="방문자 체험 모드 — 인메모리 노트">
@@ -469,7 +539,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
                   {!isGuest && (
                     <button
                       type="button"
-                      onClick={() => setIsRevisionModalOpen(true)}
+                      onClick={openRevisionModal}
                       className="h-8 px-2.5 rounded bg-transparent border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors flex items-center gap-1.5"
                     >
                       <span className="material-symbols-outlined text-[16px]">history</span>
@@ -529,12 +599,50 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
         <RevisionHistoryModal
           documentId={doc.id}
           isOpen={isRevisionModalOpen}
-          onClose={() => setIsRevisionModalOpen(false)}
+          initialVersion={historyInitialVersion}
+          onClose={closeRevisionModal}
           onRestoreSuccess={() => {
             void loadDocumentData();
           }}
         />
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ModalDialog
+        isOpen={isDeleteConfirmOpen}
+        onClose={() => {
+          if (!isDeletingDoc) {
+            setIsDeleteConfirmOpen(false);
+          }
+        }}
+        size="sm"
+        title="문서 삭제 확인"
+        description="삭제된 문서는 라이브러리에서 제거되며 복구할 수 없습니다."
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isDeletingDoc}
+              onClick={() => setIsDeleteConfirmOpen(false)}
+            >
+              취소
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={isDeletingDoc}
+              onClick={() => void confirmDeleteDoc()}
+            >
+              삭제
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body-sm text-on-surface-variant">
+          '{doc.title}' 문서를 삭제하시겠습니까?
+        </p>
+      </ModalDialog>
     </div>
   );
 };

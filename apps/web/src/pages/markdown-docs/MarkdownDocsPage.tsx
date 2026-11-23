@@ -33,12 +33,37 @@ const MarkdownIndexEntry: React.FC = () => {
     return <Navigate to={search ? `new?${search}` : 'new'} replace />;
   }
 
+  const noteId = searchParams.get('noteId');
+  const viewParam = searchParams.get('view');
+  const modalParam = searchParams.get('modal');
+  if (
+    noteId &&
+    (viewParam === 'editor' ||
+      viewParam === 'split' ||
+      viewParam === 'preview' ||
+      modalParam === 'version-diff')
+  ) {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('noteId');
+    const search = nextParams.toString();
+    return (
+      <Navigate
+        to={
+          search
+            ? `${encodeURIComponent(noteId)}/edit?${search}`
+            : `${encodeURIComponent(noteId)}/edit`
+        }
+        replace
+      />
+    );
+  }
+
   return <DocumentLibraryView />;
 };
 
 export const MarkdownDocsPage: React.FC = () => {
   return (
-    <div className="markdown-docs-page-root flex-1 flex flex-col min-h-0 h-full w-full bg-zinc-950 text-zinc-100">
+    <div className="markdown-docs-page-root flex-1 flex flex-col min-h-0 h-full w-full bg-background text-on-surface">
       <Suspense fallback={<SubViewFallback />}>
         <Routes>
           <Route index element={<MarkdownIndexEntry />} />

@@ -260,7 +260,7 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       });
     });
 
-    it('저장 실패 시 alert를 호출하고 버튼이 다시 활성화되어야 한다', async () => {
+    it('저장 실패 시 alert 호출 없이 지속 오류 배너를 표시하고 버튼이 다시 활성화되어야 한다', async () => {
       const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
       const markdown = await import('../../entities/markdown');
       vi.spyOn(markdown, 'createDocument').mockRejectedValueOnce(new Error('서버 저장 실패'));
@@ -282,10 +282,12 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
 
       await waitFor(
         () => {
-          expect(alertSpy).toHaveBeenCalledWith('서버 저장 실패');
+          expect(screen.getByText('서버 저장 실패')).toBeTruthy();
         },
         { timeout: 10000 },
       );
+      expect(alertSpy).not.toHaveBeenCalled();
+      expect(screen.getByText('저장 실패 · 편집 내용 유지')).toBeTruthy();
       expect(saveBtn.hasAttribute('disabled')).toBe(false);
     });
 
@@ -430,5 +432,94 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       '/spaces/notes/new?folder=work&folderId=work',
     );
   });
+
+  it('/spaces/notes?view=preview, ?modal=version-diff&versionId=2, ?folder= 쿼리 파라미터를 연동해야 한다', async () => {
+    const markdown = await import('../../entities/markdown');
+    vi.spyOn(markdown, 'fetchRevisions').mockResolvedValueOnce([
+      {
+        id: 'rev-2',
+        documentId: 'doc-1',
+        version: 2,
+        title: '2차 수정',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'rev-1',
+        documentId: 'doc-1',
+        version: 1,
+        title: '초안',
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    vi.spyOn(markdown, 'compareRevisions').mockResolvedValueOnce({
+      baseVersion: 2,
+      baseContent: 'v2 content',
+      targetVersion: 1,
+      targetContent: 'v1 content',
+      v1: { version: 1, content: 'v1 content' },
+      v2: { version: 2, content: 'v2 content' },
+    });
+
+    const FullLocationTracker = () => {
+      const loc = useLocation();
+      return (
+        <div data-testid="notes-query-location">{`${loc.pathname}${loc.search}`}</div>
+      );
+    };
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/spaces/notes/doc-1/edit?view=preview&modal=version-diff&versionId=2']}>
+        <ToastProvider>
+          <FullLocationTracker />
+          <Routes>
+            <Route path="spaces/notes/*" element={<MarkdownDocsPage />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText('Revision History & Diff Viewer', undefined, {
+        timeout: 10000,
+      }),
+    ).toBeTruthy();
+    expect(container.querySelector('.editor-pane-left')).toBeNull();
+    expect(container.querySelector('.editor-pane-right')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Revision History & Diff Viewer')).toBeNull();
+    });
+    expect(screen.getByTestId('notes-query-location').textContent).toBe(
+      '/spaces/notes/doc-1/edit?view=preview',
+    );
+    unmount();
+
+    // 라이브러리 ?folder=&noteId= 연동 확인
+    render(
+      <MemoryRouter initialEntries={['/spaces/notes?folder=f-1&noteId=doc-1']}>
+        <ToastProvider>
+          <FullLocationTracker />
+          <Routes>
+            <Route path="spaces/notes/*" element={<MarkdownDocsPage />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      (
+        await screen.findAllByText('시스템 아키텍처 명세서', undefined, {
+          timeout: 10000,
+        })
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByTestId('notes-query-location').textContent).toContain(
+      'folder=f-1',
+    );
+    expect(screen.getByTestId('notes-query-location').textContent).toContain(
+      'noteId=doc-1',
+    );
+  }, 15000);
 });
 

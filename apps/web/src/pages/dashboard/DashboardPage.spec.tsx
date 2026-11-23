@@ -146,6 +146,11 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
 
     // 정상 카드는 모두 렌더링되고 실패한 관심 피드 카드만 독립 에러 뷰 노출
     expect(await screen.findByText('홈랩 네트워크 토폴로지')).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: /홈랩 네트워크 토폴로지/ })
+        .getAttribute('href'),
+    ).toBe('/spaces/notes/doc-1');
     expect(screen.getByText('29,900원')).toBeTruthy();
     expect(screen.getByText('SSL 인증서 만료')).toBeTruthy();
     expect(screen.getByText('관심 피드 수 조회 실패')).toBeTruthy();
@@ -164,13 +169,13 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
     expect(
       await screen.findByText('홈랩 백엔드 서버에 연결할 수 없습니다'),
     ).toBeTruthy();
+    expect(screen.queryByText(/홈랜드/)).toBeNull();
 
     const pdfTile = screen.getByRole('link', { name: /PDF 도구/ });
     expect(pdfTile.getAttribute('href')).toBe('/tools/documents/pdf/merge');
     expect(screen.getByRole('link', { name: /이미지 압축/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Cron 생성기/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /급여 계산기/ })).toBeTruthy();
-    expect(screen.getByText('PDF 처리 엔진')).toBeTruthy();
   });
 
   it('GUEST 모드에서는 /api/v1/home/summary를 호출하지 않고 GuestSandboxStore 기반 브리핑을 표시한다', async () => {

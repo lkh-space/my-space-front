@@ -26,19 +26,19 @@ describe('AI Feature Components', () => {
   describe('JarvisHoloCore', () => {
     it('초기 STANDBY 상태에서 정상 렌더링되어야 한다', () => {
       render(<JarvisHoloCore engineState="IDLE" />);
-      expect(screen.getByText('CORE: STANDBY')).toBeTruthy();
-      expect(screen.getByText('J.A.R.V.I.S.')).toBeTruthy();
-      expect(screen.getByText('98.4% SYNAPSE')).toBeTruthy();
+      expect(screen.getByText('대기 중')).toBeTruthy();
+      expect(screen.getByText('AI 어시스턴트')).toBeTruthy();
+      expect(screen.getByText('텍스트 · 음성 준비')).toBeTruthy();
     });
 
     it('SPEAKING 상태에서 ACTIVE 라벨이 표시되어야 한다', () => {
       render(<JarvisHoloCore engineState="SPEAKING" />);
-      expect(screen.getByText('CORE: ACTIVE')).toBeTruthy();
+      expect(screen.getByText('음성 출력 중')).toBeTruthy();
     });
 
     it('LISTENING 상태에서 LISTENING 라벨이 표시되어야 한다', () => {
       render(<JarvisHoloCore engineState="LISTENING" />);
-      expect(screen.getByText('CORE: LISTENING')).toBeTruthy();
+      expect(screen.getByText('음성 듣는 중')).toBeTruthy();
     });
   });
 
@@ -71,7 +71,7 @@ describe('AI Feature Components', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Mute Mic'));
+      fireEvent.click(screen.getByText('마이크 음소거'));
       expect(onToggleMicMute).toHaveBeenCalledTimes(1);
     });
 
@@ -124,7 +124,7 @@ describe('AI Feature Components', () => {
         />
       );
 
-      const pttBtn = screen.getByText('PTT: Hold Space');
+      const pttBtn = screen.getByText('길게 눌러 말하기 (Space)');
       fireEvent.mouseDown(pttBtn);
       expect(onStart).toHaveBeenCalledTimes(1);
 
@@ -193,7 +193,7 @@ describe('AI Feature Components', () => {
       );
 
       expect(screen.getByText('Test content message')).toBeTruthy();
-      fireEvent.click(screen.getByText('Save to Markdown'));
+      fireEvent.click(screen.getByText('노트로 저장'));
       expect(onSave).toHaveBeenCalledWith('Test content message');
     });
 
@@ -233,7 +233,7 @@ describe('AI Feature Components', () => {
         />
       );
 
-      expect(screen.getByText('J.A.R.V.I.S.가 답변을 생성하고 있습니다...')).toBeTruthy();
+      expect(screen.getByText('AI 어시스턴트가 답변을 생성하고 있습니다...')).toBeTruthy();
     });
 
     it('FollowUpInputBar 엔터 입력 시 onSend가 호출되어야 한다', () => {
@@ -284,7 +284,7 @@ describe('AI Feature Components', () => {
       fireEvent.click(screen.getByText('Session 2'));
       expect(onSelect).toHaveBeenCalledWith('s-2');
 
-      fireEvent.click(screen.getByRole('button', { name: '새 신경망 세션 시작' }));
+      fireEvent.click(screen.getByRole('button', { name: '새 대화 시작' }));
       expect(onNew).toHaveBeenCalledTimes(1);
     });
   });

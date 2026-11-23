@@ -40,53 +40,53 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     onInsertMarkdown: handleInsertText,
   });
 
-  // CodeMirror 다크 모드 징크 테마
+  // CodeMirror Clean Light Mode 테마 (DESIGN.md 토큰 기준)
   const customTheme = useMemo(
     () =>
       EditorView.theme(
         {
           '&': {
-            backgroundColor: '#0d0e15',
-            color: '#e3e1ec',
+            backgroundColor: 'var(--color-surface-panel, #FFFFFF)',
+            color: 'var(--color-text-primary, #20242C)',
             fontSize: '13px',
-            fontFamily: '"JetBrains Mono", monospace',
+            fontFamily: 'var(--font-mono)',
             height: '100%',
           },
           '.cm-content': {
-            caretColor: '#adc6ff',
+            caretColor: 'var(--color-action-primary, #2457D6)',
             padding: '12px 16px',
             lineHeight: '20px',
           },
           '.cm-cursor': {
-            borderLeftColor: '#adc6ff',
+            borderLeftColor: 'var(--color-action-primary, #2457D6)',
             borderLeftWidth: '2px',
           },
           '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
             {
-              backgroundColor: '#27272a !important',
+              backgroundColor: 'var(--color-surface-active, #EEF2FF) !important',
             },
           '.cm-gutters': {
-            backgroundColor: '#0d0e15',
-            color: '#71717a',
-            borderRight: '1px solid #27272a',
+            backgroundColor: 'var(--color-surface-canvas, #F7F8FA)',
+            color: 'var(--color-text-secondary, #596273)',
+            borderRight: '1px solid var(--color-border-subtle, #DDE2EA)',
             paddingRight: '8px',
           },
           '.cm-lineNumbers .cm-gutterElement': {
             fontSize: '11px',
-            fontFamily: '"JetBrains Mono", monospace',
+            fontFamily: 'var(--font-mono)',
             minWidth: '28px',
             textAlign: 'right',
             paddingRight: '8px',
           },
           '.cm-activeLine': {
-            backgroundColor: 'rgba(255, 255, 255, 0.03)',
+            backgroundColor: 'var(--color-surface-hover, #F8FAFC)',
           },
           '.cm-activeLineGutter': {
-            backgroundColor: 'transparent',
-            color: '#adc6ff',
+            backgroundColor: 'var(--color-surface-active, #EEF2FF)',
+            color: 'var(--color-action-primary, #2457D6)',
           },
         },
-        { dark: true },
+        { dark: false },
       ),
     [],
   );
@@ -99,7 +99,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     >
       {/* Uploading Status Overlay */}
       {isUploading && (
-        <div className="absolute top-2 right-4 z-20 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-sky-300 flex items-center gap-2 shadow-lg animate-pulse">
+        <div className="absolute top-2 right-4 z-20 px-3 py-1.5 rounded-lg bg-surface border border-outline-variant text-xs text-primary flex items-center gap-2 shadow-sm animate-pulse">
           <span className="material-symbols-outlined text-sm animate-spin">
             progress_activity
           </span>
@@ -109,7 +109,15 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
 
       {/* Upload Error Banner */}
       {uploadError && (
-        <div className="px-4 py-2 bg-red-950/80 border-b border-red-800 text-xs text-red-200 flex items-center justify-between">
+        <div
+          role="alert"
+          className="px-4 py-2 border-b text-xs flex items-center justify-between"
+          style={{
+            backgroundColor: 'var(--color-status-danger-bg)',
+            borderColor: 'var(--color-status-danger)',
+            color: 'var(--color-status-danger)',
+          }}
+        >
           <span>{uploadError}</span>
         </div>
       )}

@@ -9,10 +9,13 @@ import {
 export function useNeuralSessions(
   onSessionReset?: () => void,
   enabled = true,
+  initialSessionId?: string | null,
 ) {
   const [sessions, setSessions] = useState<NeuralStreamSession[]>(INITIAL_NEURAL_SESSIONS);
-  const [activeSessionId, setActiveSessionId] = useState<string>('');
-  const currentSessionIdRef = useRef<string>('');
+  const [activeSessionId, setActiveSessionId] = useState<string>(
+    () => initialSessionId || '',
+  );
+  const currentSessionIdRef = useRef<string>(initialSessionId || '');
 
   // 세션 목록 초기 로드 (세션이 비어있는 경우 백엔드에 초기 세션 자동 생성)
   useEffect(() => {
@@ -26,13 +29,18 @@ export function useNeuralSessions(
         if (fetched && fetched.length > 0) {
           setSessions(fetched);
           setActiveSessionId((prev) => {
-            const nextId = !fetched.some((s) => s.id === prev) ? fetched[0].id : prev;
-            currentSessionIdRef.current = nextId;
-            return nextId;
+            const preferredId =
+              initialSessionId && fetched.some((s) => s.id === initialSessionId)
+                ? initialSessionId
+                : prev && fetched.some((s) => s.id === prev)
+                  ? prev
+                  : fetched[0].id;
+            currentSessionIdRef.current = preferredId;
+            return preferredId;
           });
         } else {
           try {
-            const created = await createNeuralSession('Neural Stream Diagnostic Session');
+            const created = await createNeuralSession('새 AI 대화');
             if (isMounted) {
               setSessions([created]);
               setActiveSessionId(created.id);
@@ -50,11 +58,21 @@ export function useNeuralSessions(
     return () => {
       isMounted = false;
     };
-  }, [enabled]);
+  }, [enabled, initialSessionId]);
+
+  const selectSession = useCallback(
+    (sessionId: string) => {
+      if (!sessionId) return;
+      setActiveSessionId(sessionId);
+      currentSessionIdRef.current = sessionId;
+      onSessionReset?.();
+    },
+    [onSessionReset],
+  );
 
   const ensureSessionId = useCallback((): string => {
     const targetSessionId =
-      activeSessionId || currentSessionIdRef.current || `session-jarvis-${Date.now()}`;
+      activeSessionId || currentSessionIdRef.current || `session-ai-${Date.now()}`;
     currentSessionIdRef.current = targetSessionId;
     if (!activeSessionId) {
       setActiveSessionId(targetSessionId);
@@ -62,18 +80,19 @@ export function useNeuralSessions(
     return targetSessionId;
   }, [activeSessionId]);
 
-  const createNewSession = useCallback(async () => {
+  const createNewSession = useCallback(async (): Promise<string> => {
     try {
-      const created = await createNeuralSession('New Neural Session');
+      const created = await createNeuralSession('새 AI 대화');
       setSessions((prev) => [created, ...prev]);
       setActiveSessionId(created.id);
       currentSessionIdRef.current = created.id;
       onSessionReset?.();
+      return created.id;
     } catch {
       const fallbackId = `session-${Date.now()}`;
       const newSession: NeuralStreamSession = {
         id: fallbackId,
-        title: 'New Neural Session',
+        title: '새 AI 대화',
         status: 'LIVE',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -82,6 +101,7 @@ export function useNeuralSessions(
       setActiveSessionId(newSession.id);
       currentSessionIdRef.current = newSession.id;
       onSessionReset?.();
+      return newSession.id;
     }
   }, [onSessionReset]);
 
@@ -89,6 +109,7 @@ export function useNeuralSessions(
     sessions,
     activeSessionId,
     setActiveSessionId,
+    selectSession,
     currentSessionIdRef,
     ensureSessionId,
     createNewSession,

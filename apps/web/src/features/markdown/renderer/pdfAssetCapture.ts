@@ -2,10 +2,10 @@
  * 마크다운 미리보기 영역의 Mermaid 다이어그램 및 KaTeX 수식을 고해상도 PNG 이미지로 캡처하는 유틸리티
  * - 브라우저 Canvas Tainted SecurityError 방지를 위한 순수 SVG text 태그 변환 파이프라인
  * - PDF Export 시 mermaid.ai 감성의 밝은 테마(Light Theme) 및 투명(누끼) 배경 렌더링
- * - 캡처 완료 후 웹 에디터 프리뷰 환경 유지를 위한 다크 테마 자동 복원
+ * - 캡처 완료 후 웹 에디터 프리뷰 환경 유지를 위한 라이트 테마 설정 복원
  */
 
-import { getMermaid, DARK_MERMAID_CONFIG, mermaidSvgCache } from './MarkdownPreview';
+import { getMermaid, LIGHT_MERMAID_CONFIG, mermaidSvgCache } from './MarkdownPreview';
 
 export interface RenderedAsset {
   type: 'mermaid' | 'math';
@@ -25,7 +25,7 @@ export const LIGHT_EXPORT_MERMAID_CONFIG = {
     darkMode: false,
     background: 'transparent',
     fontFamily:
-      "'Geist', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      "'Noto Sans KR', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
     fontSize: '13px',
 
     // 노드 스타일 (mermaid.ai 감성의 밝고 부드러운 슬레이트/스카이 톤)
@@ -208,7 +208,7 @@ export function sanitizeMermaidSvgForExport(svgElement: SVGElement): SVGElement 
     textElem.setAttribute('fill', '#0f172a'); // 선명한 다크 텍스트
     textElem.setAttribute(
       'font-family',
-      "'Geist', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      "'Noto Sans KR', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
     );
     textElem.setAttribute('font-size', '13px');
     textElem.setAttribute('font-weight', '600');
@@ -410,9 +410,9 @@ export async function captureRenderedAssets(
       } catch (e) {
         console.warn('Mermaid 인스턴스 획득 실패 (DOM 폴백 진행):', e);
       } finally {
-        // 웹 에디터 프리뷰 환경 유지를 위해 다크 테마 복원
+        // 웹 에디터 프리뷰 환경 유지를 위해 라이트 테마 설정 복원
         if (mermaidInstance && typeof mermaidInstance.initialize === 'function') {
-          mermaidInstance.initialize(DARK_MERMAID_CONFIG);
+          mermaidInstance.initialize(LIGHT_MERMAID_CONFIG);
         }
       }
     }

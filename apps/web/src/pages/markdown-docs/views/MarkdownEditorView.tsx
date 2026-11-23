@@ -17,7 +17,13 @@ import { MarkdownCodeEditor } from '../../../features/markdown/editor/MarkdownCo
 import { MarkdownPreview } from '../../../features/markdown/renderer/MarkdownPreview';
 import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
-import { SegmentedControl, StatusBadge, useOptionalToast } from '../../../shared/ui';
+import {
+  Button,
+  InlineCallout,
+  SegmentedControl,
+  StatusBadge,
+  useOptionalToast,
+} from '../../../shared/ui';
 import {
   buildSandboxFolderTree,
   resolveNotesBasePath,
@@ -189,9 +195,16 @@ export function updateFrontmatterTagsInContent(content: string, newTags: string[
 export const MarkdownEditorView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const folderIdFromQuery =
     searchParams.get('folderId') || searchParams.get('folder');
+  const rawViewParam = searchParams.get('view');
+  const initialViewMode: EditorViewMode =
+    rawViewParam === 'editor' ||
+    rawViewParam === 'split' ||
+    rawViewParam === 'preview'
+      ? rawViewParam
+      : 'split';
   const navigate = useNavigate();
   const { t } = useTranslation();
   const basePath = resolveNotesBasePath(location.pathname);
@@ -280,9 +293,68 @@ export const MarkdownEditorView: React.FC = () => {
 
   const [isSaving, setIsSaving] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'saving' | 'error'>('idle');
-  const [viewMode, setViewMode] = useState<EditorViewMode>('split');
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [viewMode, setViewModeState] = useState<EditorViewMode>(initialViewMode);
+
+  const isHistoryModalOpen = Boolean(
+    id && !isGuest && searchParams.get('modal') === 'version-diff',
+  );
+  const parsedVersionParam = Number.parseInt(
+    searchParams.get('versionId') ?? '',
+    10,
+  );
+  const historyInitialVersion = Number.isFinite(parsedVersionParam)
+    ? parsedVersionParam
+    : null;
+
+  useEffect(() => {
+    if (
+      rawViewParam === 'editor' ||
+      rawViewParam === 'split' ||
+      rawViewParam === 'preview'
+    ) {
+      setViewModeState(rawViewParam);
+    }
+  }, [rawViewParam]);
+
+  const setViewMode = useCallback(
+    (nextMode: EditorViewMode) => {
+      setViewModeState(nextMode);
+      if (searchParams.get('view') === nextMode) {
+        return;
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('view', nextMode);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const openHistoryModal = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('modal', 'version-diff');
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const closeHistoryModal = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('modal');
+        next.delete('versionId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
@@ -302,13 +374,19 @@ export const MarkdownEditorView: React.FC = () => {
       return;
     }
     try {
+      setEditorError(null);
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewContainerRef.current, content);
       console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
       await exportDocumentPdf(id, assets, `${title || 'document'}.pdf`);
+      toast?.showToast({
+        variant: 'success',
+        message: 'PDF 파일이 성공적으로 다운로드되었습니다.',
+      });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'PDF 내보내기에 실패했습니다.';
-      alert(message);
+      setEditorError(message);
+      toast?.showToast({ variant: 'danger', message });
     } finally {
       setIsExportingPdf(false);
     }
@@ -358,10 +436,11 @@ export const MarkdownEditorView: React.FC = () => {
         setCurrentVersion(doc.currentVersion);
       })
       .catch((err) => {
-        alert(err.message || '문서를 불러오지 못했습니다.');
-        navigate(basePath);
+        const message = err instanceof Error ? err.message : '문서를 불러오지 못했습니다.';
+        setEditorError(message);
+        toast?.showToast({ variant: 'danger', message });
       });
-  }, [id, isGuest, sandbox.notes, navigate, basePath]);
+  }, [id, isGuest, sandbox.notes, navigate, basePath, toast]);
 
   // 폴더 목록 로드
   useEffect(() => {
@@ -399,6 +478,7 @@ export const MarkdownEditorView: React.FC = () => {
 
   // 문서 저장
   const handleSave = async () => {
+    setEditorError(null);
     setIsSaving(true);
     setSaveStatus('saving');
 
@@ -472,7 +552,8 @@ export const MarkdownEditorView: React.FC = () => {
     } catch (err: unknown) {
       setSaveStatus('error');
       const msg = err instanceof Error ? err.message : '저장에 실패했습니다.';
-      alert(msg);
+      setEditorError(msg);
+      toast?.showToast({ variant: 'danger', message: msg });
     } finally {
       setIsSaving(false);
     }
@@ -502,7 +583,7 @@ export const MarkdownEditorView: React.FC = () => {
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, []);
+  }, [setViewMode]);
 
   // 마우스 드래그 리사이즈 핸들러
   const handleMouseDown = () => {
@@ -691,7 +772,7 @@ export const MarkdownEditorView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setIsHistoryModalOpen(true)}
+                onClick={openHistoryModal}
                 className="px-2.5 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded border border-outline-variant transition-colors flex items-center gap-1"
                 title="수정 이력 및 비교"
               >
@@ -728,6 +809,39 @@ export const MarkdownEditorView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* ERROR BANNER (지속 오류 안내, 편집 내용 보존)                              */}
+      {/* ========================================================================= */}
+      {editorError && (
+        <div className="px-4 py-2 border-b border-outline-variant bg-surface shrink-0">
+          <InlineCallout
+            variant="danger"
+            title="저장 및 작업 오류"
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleSave()}
+                  disabled={isSaving}
+                >
+                  다시 시도
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditorError(null)}
+                >
+                  닫기
+                </Button>
+              </div>
+            }
+          >
+            {editorError}
+          </InlineCallout>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* WORKSPACE SPLIT VIEW: 50% Editor / 50% Live Preview                        */}
@@ -851,7 +965,8 @@ export const MarkdownEditorView: React.FC = () => {
         <RevisionHistoryModal
           documentId={id}
           isOpen={isHistoryModalOpen}
-          onClose={() => setIsHistoryModalOpen(false)}
+          initialVersion={historyInitialVersion}
+          onClose={closeHistoryModal}
           onRestoreSuccess={() => {
             void fetchDocument(id)
               .then((doc) => {

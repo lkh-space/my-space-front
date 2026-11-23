@@ -18,6 +18,8 @@ export interface SortableFileListProps {
   ariaLabel?: string;
   emptyText?: string;
   className?: string;
+  removeAriaLabel?: (item: SortableFileItem) => string;
+  renderItemFooter?: (item: SortableFileItem, index: number) => React.ReactNode;
 }
 
 /**
@@ -32,6 +34,8 @@ export const SortableFileList: React.FC<SortableFileListProps> = ({
   ariaLabel = '선택된 파일 목록',
   emptyText = '선택된 파일이 없습니다.',
   className = '',
+  removeAriaLabel,
+  renderItemFooter,
 }) => {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -195,7 +199,7 @@ export const SortableFileList: React.FC<SortableFileListProps> = ({
                   className="ui-file-remove-btn"
                   onClick={() => onRemove(item.id)}
                   onKeyDown={(event) => handleRowShortcut(event, index)}
-                  aria-label={`${item.name} 제거`}
+                  aria-label={removeAriaLabel ? removeAriaLabel(item) : `${item.name} 제거`}
                   title="제거"
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
@@ -203,6 +207,13 @@ export const SortableFileList: React.FC<SortableFileListProps> = ({
                   </span>
                 </button>
               </div>
+
+              {renderItemFooter && (() => {
+                const footerNode = renderItemFooter(item, index);
+                return footerNode ? (
+                  <div className="ui-file-row-footer">{footerNode}</div>
+                ) : null;
+              })()}
             </li>
           );
         })}

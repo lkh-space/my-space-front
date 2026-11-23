@@ -2,7 +2,11 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import '../../shared/i18n';
-import { PdfOperationMode, SelectedPdfFile } from './types';
+import {
+  PdfOperationMode,
+  PDF_OPERATION_METAS,
+  SelectedPdfFile,
+} from './types';
 import { PdfViewHeader } from './components/PdfViewHeader';
 import { PdfOperationTabs } from './components/PdfOperationTabs';
 import { PdfDropzone } from './components/PdfDropzone';
@@ -21,7 +25,12 @@ import {
   splitPdfRange,
   unlockPdf,
 } from '../../entities/pdf';
-import { useOnlineStatus } from '../../shared/ui';
+import {
+  Button,
+  FixedResultPanel,
+  ensureFileExtension,
+  useOnlineStatus,
+} from '../../shared/ui';
 import { addRecentTask } from '../../shared/utils/storage';
 import { ApiError, triggerBlobDownload } from '../../shared/api';
 import {
@@ -70,6 +79,13 @@ function getDomainErrorMessage(err: unknown, t: TFunction): string {
   return t('pdfTools.alerts.errors.networkError');
 }
 
+function formatBytesSummary(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export interface PdfToolsPageProps {
   initialMode?: PdfOperationMode;
 }
@@ -83,9 +99,19 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   const isOnline = useOnlineStatus();
   const [mode, setMode] = useState<PdfOperationMode>(initialMode);
   const [files, setFiles] = useState<SelectedPdfFile[]>([]);
+  const [outputFilename, setOutputFilename] = useState<string>(
+    () => PDF_OPERATION_METAS[initialMode].expectedOutput,
+  );
+  const [lastCompletedResult, setLastCompletedResult] = useState<{
+    blob: Blob;
+    filename: string;
+    detail: string;
+  } | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
+    setOutputFilename(PDF_OPERATION_METAS[initialMode].expectedOutput);
+    setLastCompletedResult(null);
   }, [initialMode]);
   const [splitRangeInput, setSplitRangeInput] = useState<string>('');
   const [unlockPassword, setUnlockPassword] = useState<string>('');
@@ -140,6 +166,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
   const handleFilesSelected = useCallback(
     (newFiles: File[]) => {
       setAlert(null);
+      setLastCompletedResult(null);
 
       // 용량 및 형식 검증
       const validFiles: SelectedPdfFile[] = [];
@@ -214,14 +241,39 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     [files, mode, unlockPassword, inspectSelectedFile, t],
   );
 
+  // 파일 순서 변경 (SortableFileList 연동)
+  const handleReorderFiles = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      setLastCompletedResult(null);
+      setFiles((prev) => {
+        if (
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= prev.length ||
+          toIndex >= prev.length ||
+          fromIndex === toIndex
+        ) {
+          return prev;
+        }
+        const next = [...prev];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return next;
+      });
+    },
+    [],
+  );
+
   // 개별 파일 삭제
   const handleRemoveFile = useCallback((id: string) => {
+    setLastCompletedResult(null);
     setFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
   // 전체 파일 비우기
   const handleClearFiles = useCallback(() => {
     setFiles([]);
+    setLastCompletedResult(null);
     setAlert(null);
   }, []);
 
@@ -253,13 +305,17 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     setFiles([]);
     setSplitRangeInput('');
     setUnlockPassword('');
+    setOutputFilename(PDF_OPERATION_METAS[mode].expectedOutput);
+    setLastCompletedResult(null);
     setAlert(null);
-  }, []);
+  }, [mode]);
 
   // 모드 전환
   const handleModeChange = useCallback(
     (newMode: PdfOperationMode) => {
       setMode(newMode);
+      setOutputFilename(PDF_OPERATION_METAS[newMode].expectedOutput);
+      setLastCompletedResult(null);
       setAlert(null);
       // 단일 파일 모드로 변경 시 파일이 2개 이상이면 첫 번째 파일만 유지
       if (newMode !== 'merge' && files.length > 1) {
@@ -364,8 +420,19 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
         }
       }
 
-      // 2. 브라우저 자동 다운로드 트리거
-      triggerBlobDownload(downloadResult.blob, downloadResult.filename);
+      // 2. 출력 파일명 확장자 정규화 및 브라우저 자동 다운로드 트리거
+      const outputExtension = mode === 'split-all' ? '.zip' : '.pdf';
+      const resolvedFilename = ensureFileExtension(
+        outputFilename || downloadResult.filename,
+        outputExtension,
+      );
+      setOutputFilename(resolvedFilename);
+      triggerBlobDownload(downloadResult.blob, resolvedFilename);
+      setLastCompletedResult({
+        blob: downloadResult.blob,
+        filename: resolvedFilename,
+        detail: taskDetail,
+      });
 
       // 3. 최근 작업 이력 등록 (GUEST는 인메모리 전용 격리)
       const firstFileName = files[0]?.name || 'document.pdf';
@@ -387,7 +454,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
       setAlert({
         type: 'success',
         message: t('pdfTools.alerts.successDownload', {
-          filename: downloadResult.filename,
+          filename: resolvedFilename,
         }),
       });
     } catch (err) {
@@ -398,7 +465,25 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     } finally {
       setIsProcessing(false);
     }
-  }, [files, isGuest, mode, splitRangeInput, unlockPassword, isOnline, t]);
+  }, [files, isGuest, mode, outputFilename, splitRangeInput, unlockPassword, isOnline, t]);
+
+  const outputExtension = mode === 'split-all' ? '.zip' : '.pdf';
+  const totalFileBytes = files.reduce((acc, f) => acc + f.size, 0);
+  const canExecuteFromPanel =
+    files.length > 0 &&
+    (mode === 'merge'
+      ? files.length >= 2
+      : mode === 'split-range'
+        ? Boolean(splitRangeInput.trim())
+        : files.length === 1);
+  const panelPrimaryLabel =
+    mode === 'merge'
+      ? 'PDF 병합하기'
+      : mode === 'split-range'
+        ? '범위 분할 실행'
+        : mode === 'split-all'
+          ? '낱장 분할 실행'
+          : '암호 해제 실행';
 
   return (
     <div className="pdf-tools-page">
@@ -438,6 +523,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
             onRemoveFile={handleRemoveFile}
             onClearFiles={handleClearFiles}
             onPasswordChange={handlePasswordChange}
+            onReorderFiles={handleReorderFiles}
           />
 
           {/* 모드별 세부 설정 */}
@@ -464,6 +550,66 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
           />
         </div>
       </div>
+
+      {/* 3. 하단 고정 출력 파일명 및 결과 패널 (DSN-006-09) */}
+      <FixedResultPanel
+        visible={files.length > 0 || lastCompletedResult !== null}
+        summaryTitle={
+          lastCompletedResult
+            ? `작업 완료 · ${lastCompletedResult.filename}`
+            : `${files.length}개 파일 선택됨`
+        }
+        summaryMeta={
+          lastCompletedResult
+            ? lastCompletedResult.detail
+            : `총 ${files.length}개 파일 · ${formatBytesSummary(totalFileBytes)}`
+        }
+        outputFilename={outputFilename}
+        outputExtension={outputExtension}
+        onOutputFilenameChange={setOutputFilename}
+        secondaryAction={
+          lastCompletedResult ? (
+            <Button variant="secondary" size="sm" onClick={handleReset}>
+              새 작업 시작
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleClearFiles}
+              disabled={isProcessing}
+            >
+              목록 비우기
+            </Button>
+          )
+        }
+        primaryAction={
+          lastCompletedResult ? (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() =>
+                triggerBlobDownload(
+                  lastCompletedResult.blob,
+                  ensureFileExtension(outputFilename, outputExtension),
+                )
+              }
+            >
+              다시 다운로드
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="md"
+              isLoading={isProcessing}
+              disabled={!canExecuteFromPanel || isProcessing || !isOnline}
+              onClick={() => void handleExecute()}
+            >
+              {panelPrimaryLabel}
+            </Button>
+          )
+        }
+      />
     </div>
   );
 };

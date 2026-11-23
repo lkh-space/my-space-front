@@ -336,7 +336,7 @@ export const HomeSummarySection: React.FC = () => {
       setSummaryFatalError(
         err instanceof Error
           ? err.message
-          : '홈랜드 백엔드 서버에 연결할 수 없습니다.',
+          : '홈랩 백엔드 서버에 연결할 수 없습니다.',
       );
     } finally {
       if (
@@ -561,7 +561,7 @@ export const HomeSummarySection: React.FC = () => {
                       .map((doc) => (
                         <li key={doc.id} className="home-summary-list-row">
                           <Link
-                            to="/spaces/notes"
+                            to={`/spaces/notes/${doc.id}`}
                             className="home-summary-list-link"
                           >
                             <span className="home-summary-list-title">

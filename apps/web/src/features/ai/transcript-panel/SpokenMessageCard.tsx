@@ -62,12 +62,12 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
       return (
         <div
           className="spoken-message-card thinking-placeholder-card"
-          aria-label="J.A.R.V.I.S. 답변 생성 중"
+          aria-label="AI 어시스턴트 답변 생성 중"
         >
           <div className="thinking-card-header">
             <span className="thinking-pulse-lamp" />
             <span className="thinking-status-text">
-              J.A.R.V.I.S.가 답변을 생성하고 있습니다...
+              AI 어시스턴트가 답변을 생성하고 있습니다...
             </span>
           </div>
           <div className="thinking-progress-track">
@@ -82,7 +82,7 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
     };
 
     return (
-      <div className="spoken-message-card" aria-label="J.A.R.V.I.S. 발화 내용">
+      <div className="spoken-message-card" aria-label="AI 어시스턴트 응답 내용">
         {/* Audio Player Scrubber Pill */}
         {message.audioDuration && (
           <AudioPlayerPill
@@ -110,7 +110,7 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
         {/* Context Referenced Chips */}
         {message.contexts && message.contexts.length > 0 && (
           <div className="context-referenced-section">
-            <span className="context-ref-title">Context referenced</span>
+            <span className="context-ref-title">참조한 문서</span>
             <div className="context-chips-group">
               {message.contexts.map((ctx) => (
                 <a
@@ -143,7 +143,7 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
               title="대화 내용 복사"
             >
               <span className="material-symbols-outlined text-[15px]">content_copy</span>
-              <span>{copied ? 'Copied!' : 'Copy'}</span>
+              <span>{copied ? '복사됨' : '복사'}</span>
             </button>
             <button
               type="button"
@@ -154,7 +154,7 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
               <span className="material-symbols-outlined text-[15px] text-secondary">
                 bookmark
               </span>
-              <span>Save to Markdown</span>
+              <span>노트로 저장</span>
             </button>
 
             {message.latencyMs !== undefined && (

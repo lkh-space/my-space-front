@@ -41,7 +41,7 @@ export const TacticalAudioBar: React.FC<TacticalAudioBarProps> = ({
         >
           {audioSettings.isMicMuted ? 'mic_off' : 'mic'}
         </span>
-        <span>{audioSettings.isMicMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
+        <span>{audioSettings.isMicMuted ? '음소거 해제' : '마이크 음소거'}</span>
         <kbd className="tactical-kbd">Alt+M</kbd>
       </button>
 
@@ -53,7 +53,7 @@ export const TacticalAudioBar: React.FC<TacticalAudioBarProps> = ({
         title="현재 발화 즉시 중단 (Space)"
       >
         <span className="material-symbols-outlined text-tertiary">stop_circle</span>
-        <span>Interrupt Speech</span>
+        <span>발화 중단</span>
         <kbd className="tactical-kbd">Space</kbd>
       </button>
 
@@ -61,14 +61,14 @@ export const TacticalAudioBar: React.FC<TacticalAudioBarProps> = ({
       <div className="tactical-select-wrap">
         <span className="material-symbols-outlined text-primary">record_voice_over</span>
         <select
-          aria-label="음성 합성 모델 선택"
+          aria-label="음성 안내 음색 선택"
           className="tactical-select"
           value={audioSettings.selectedVoice}
           onChange={(e) => onVoiceChange(e.target.value)}
         >
-          <option value="JARVIS British AI">JARVIS British AI</option>
-          <option value="JARVIS Fast Neural">JARVIS Fast Neural</option>
-          <option value="JARVIS Deep Resonant">JARVIS Deep Resonant</option>
+          <option value="JARVIS British AI">한국어 기본 음성</option>
+          <option value="JARVIS Fast Neural">차분한 음성</option>
+          <option value="JARVIS Deep Resonant">빠른 응답 음성</option>
         </select>
         <span className="select-arrow">▾</span>
       </div>

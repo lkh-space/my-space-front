@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import '../../../shared/i18n';
 import { useOptionalCurrentUser } from '../../../entities/auth';
@@ -21,7 +21,7 @@ import {
 } from '../../../entities/markdown';
 import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { FolderFormModal } from '../../../features/markdown/folder/FolderFormModal';
-import { Button, InlineCallout, useOptionalToast } from '../../../shared/ui';
+import { Button, InlineCallout, ModalDialog, useOptionalToast } from '../../../shared/ui';
 import { DocumentInspector } from '../components/DocumentInspector';
 import { LibrarySidebar } from '../components/LibrarySidebar';
 import { DocumentCardItem } from '../components/DocumentCardItem';
@@ -45,8 +45,12 @@ function isSortField(value: string): value is SortField {
 export const DocumentLibraryView: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useTranslation();
   const basePath = resolveNotesBasePath(location.pathname);
+
+  const folderFromUrl = searchParams.get('folder') || searchParams.get('folderId');
+  const noteIdFromUrl = searchParams.get('noteId');
 
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
@@ -66,11 +70,15 @@ export const DocumentLibraryView: React.FC = () => {
   const [tags, setTags] = useState<TagItem[]>([]);
   const [untaggedCount, setUntaggedCount] = useState<number>(0);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(
+    () => noteIdFromUrl || null,
+  );
   const [selectedDocDetail, setSelectedDocDetail] = useState<DocumentDetail | null>(null);
 
   // 2. Filter & Query States
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null | undefined>(null);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null | undefined>(
+    () => folderFromUrl || null,
+  );
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
@@ -84,6 +92,69 @@ export const DocumentLibraryView: React.FC = () => {
   const [targetFolderForEdit, setTargetFolderForEdit] = useState<FolderTreeNode | null>(null);
   const [createFolderParentId, setCreateFolderParentId] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    type: 'doc' | 'folder';
+    id: string;
+  } | null>(null);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+
+  const prevFolderQueryRef = useRef<string | null>(folderFromUrl);
+  const prevNoteIdQueryRef = useRef<string | null>(noteIdFromUrl);
+
+  useEffect(() => {
+    if (folderFromUrl === prevFolderQueryRef.current) return;
+    prevFolderQueryRef.current = folderFromUrl;
+    setSelectedFolderId(folderFromUrl || null);
+  }, [folderFromUrl]);
+
+  useEffect(() => {
+    if (noteIdFromUrl === prevNoteIdQueryRef.current) return;
+    prevNoteIdQueryRef.current = noteIdFromUrl;
+    if (noteIdFromUrl) {
+      setSelectedDocId(noteIdFromUrl);
+    }
+  }, [noteIdFromUrl]);
+
+  const handleSelectFolder = useCallback(
+    (fId: string | null | undefined) => {
+      setSelectedFolderId(fId);
+      setSelectedTag(null); // 폴더 탐색 시 태그 필터 해제하여 전체 문서 접근 보장
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('folderId');
+          if (fId) {
+            next.set('folder', fId);
+          } else {
+            next.delete('folder');
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const handleSelectDoc = useCallback(
+    (docId: string | null) => {
+      setSelectedDocId(docId);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (docId) {
+            next.set('noteId', docId);
+          } else {
+            next.delete('noteId');
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   // 검색어 입력 디바운스 (빈 문자열은 즉시 반영, 입력 중에는 250ms 디바운스)
   useEffect(() => {
@@ -301,6 +372,7 @@ export const DocumentLibraryView: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setActionError(null);
     setIsImporting(true);
     try {
       if (isGuest) {
@@ -326,7 +398,8 @@ export const DocumentLibraryView: React.FC = () => {
         err instanceof Error
           ? err.message
           : t('markdownDocs.library.importFailed');
-      alert(msg);
+      setActionError(msg);
+      toast?.showToast({ variant: 'danger', message: msg });
     } finally {
       setIsImporting(false);
       e.target.value = '';
@@ -342,27 +415,10 @@ export const DocumentLibraryView: React.FC = () => {
         toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
         return;
       }
-      if (!window.confirm(t('markdownDocs.library.confirmDeleteDoc'))) return;
-      try {
-        await deleteDocument(id);
-        setSelectedDocId((prev) => (prev === id ? null : prev));
-        await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
-      } catch (err: unknown) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : t('markdownDocs.library.deleteDocFailed');
-        alert(msg);
-      }
+      setActionError(null);
+      setPendingDelete({ type: 'doc', id });
     },
-    [
-      isGuest,
-      sandboxDeleteNote,
-      toast,
-      reloadDocuments,
-      reloadFoldersAndTags,
-      t,
-    ],
+    [isGuest, sandboxDeleteNote, toast],
   );
 
   // 폴더 삭제
@@ -374,30 +430,49 @@ export const DocumentLibraryView: React.FC = () => {
         toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
         return;
       }
-      if (!window.confirm(t('markdownDocs.library.confirmDeleteFolder')))
-        return;
-      try {
-        await deleteFolder(folderId);
-        setSelectedFolderId((prev) => (prev === folderId ? null : prev));
+      setActionError(null);
+      setPendingDelete({ type: 'folder', id: folderId });
+    },
+    [isGuest, sandboxDeleteFolder, toast],
+  );
+
+  const confirmPendingDelete = useCallback(async () => {
+    if (!pendingDelete) return;
+    setIsConfirmingDelete(true);
+    try {
+      if (pendingDelete.type === 'doc') {
+        await deleteDocument(pendingDelete.id);
+        setSelectedDocId((prev) => (prev === pendingDelete.id ? null : prev));
+        setPendingDelete(null);
+        toast?.showToast({
+          variant: 'success',
+          message: '문서가 삭제되었습니다.',
+        });
+        await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
+      } else {
+        await deleteFolder(pendingDelete.id);
+        setSelectedFolderId((prev) => (prev === pendingDelete.id ? null : prev));
+        setPendingDelete(null);
+        toast?.showToast({
+          variant: 'success',
+          message: '폴더가 삭제되었습니다.',
+        });
         await reloadFoldersAndTags();
         await reloadDocuments();
-      } catch (err: unknown) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : t('markdownDocs.library.deleteFolderFailed');
-        alert(msg);
       }
-    },
-    [
-      isGuest,
-      sandboxDeleteFolder,
-      toast,
-      reloadDocuments,
-      reloadFoldersAndTags,
-      t,
-    ],
-  );
+    } catch (err: unknown) {
+      const fallbackMsg =
+        pendingDelete.type === 'doc'
+          ? t('markdownDocs.library.deleteDocFailed')
+          : t('markdownDocs.library.deleteFolderFailed');
+      const msg = err instanceof Error ? err.message : fallbackMsg;
+      setPendingDelete(null);
+      setActionError(msg);
+      toast?.showToast({ variant: 'danger', message: msg });
+    } finally {
+      setIsConfirmingDelete(false);
+    }
+  }, [pendingDelete, reloadDocuments, reloadFoldersAndTags, t, toast]);
 
   const handleOpenCreateFolderModal = useCallback((parentId?: string | null) => {
     setTargetFolderForEdit(null);
@@ -420,14 +495,11 @@ export const DocumentLibraryView: React.FC = () => {
         selectedTag={selectedTag}
         documentCount={documents.length}
         untaggedCount={untaggedCount}
-        onSelectFolder={(fId) => {
-          setSelectedFolderId(fId);
-          setSelectedTag(null); // 폴더 탐색 시 태그 필터 해제하여 전체 문서 접근 보장
-        }}
+        onSelectFolder={handleSelectFolder}
         onSelectTag={(tagName) => {
           setSelectedTag(tagName);
           if (tagName) {
-            setSelectedFolderId(null); // 태그 필터 활성화 시 폴더 제한을 해제하여 해당 태그의 모든 문서 표출
+            handleSelectFolder(null); // 태그 필터 활성화 시 폴더 제한 해제 및 URL 파라미터 정리
             setFilterTab('all'); // 특정 탭(starred 등)으로 인한 문서 숨김 방지
           }
         }}
@@ -438,6 +510,25 @@ export const DocumentLibraryView: React.FC = () => {
 
       {/* PANE 2: Main Document Library & List Area */}
       <section className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden">
+        {actionError && (
+          <div className="p-3 pb-0">
+            <InlineCallout
+              variant="danger"
+              title="문서 작업 오류"
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setActionError(null)}
+                >
+                  닫기
+                </Button>
+              }
+            >
+              {actionError}
+            </InlineCallout>
+          </div>
+        )}
         {isGuest && (
           <div className="p-3 pb-0">
             <InlineCallout
@@ -715,7 +806,7 @@ export const DocumentLibraryView: React.FC = () => {
                 isSelected={isSelected}
                 snippet={snippet}
                 wordCountLabel={wordCountLabel}
-                onSelect={setSelectedDocId}
+                onSelect={handleSelectDoc}
               />
             );
           })}
@@ -755,10 +846,12 @@ export const DocumentLibraryView: React.FC = () => {
             return;
           }
           try {
+            setActionError(null);
             await exportDocumentPdf(id, undefined, `${selectedDocDetail?.title || 'document'}.pdf`);
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : 'PDF 다운로드에 실패했습니다.';
-            alert(msg);
+            setActionError(msg);
+            toast?.showToast({ variant: 'danger', message: msg });
           }
         }}
         onDelete={handleDeleteDoc}
@@ -791,6 +884,44 @@ export const DocumentLibraryView: React.FC = () => {
             : undefined
         }
       />
+
+      {/* Delete Confirmation Modal */}
+      <ModalDialog
+        isOpen={pendingDelete !== null}
+        onClose={() => {
+          if (!isConfirmingDelete) {
+            setPendingDelete(null);
+          }
+        }}
+        size="sm"
+        title={pendingDelete?.type === 'folder' ? '폴더 삭제 확인' : '문서 삭제 확인'}
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isConfirmingDelete}
+              onClick={() => setPendingDelete(null)}
+            >
+              취소
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={isConfirmingDelete}
+              onClick={() => void confirmPendingDelete()}
+            >
+              삭제
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body-sm text-on-surface-variant">
+          {pendingDelete?.type === 'folder'
+            ? t('markdownDocs.library.confirmDeleteFolder')
+            : t('markdownDocs.library.confirmDeleteDoc')}
+        </p>
+      </ModalDialog>
     </div>
   );
 };

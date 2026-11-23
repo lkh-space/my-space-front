@@ -652,6 +652,89 @@ describe('PdfToolsPage', () => {
     expect(setItemSpy).not.toHaveBeenCalled();
     expect(getRecentTasks({ memoryOnly: true })[0]?.title).toBe('guest1.pdf');
   });
+
+  it('SortableFileList의 위로/아래로 이동 버튼으로 순서를 변경하면 변경된 파일 순서로 mergePdf를 호출해야 한다', async () => {
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
+      blob: new Blob(['reordered pdf']),
+      filename: 'merged.pdf',
+    });
+    vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
+
+    const { container } = render(<PdfToolsPage />);
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+
+    const firstFile = new File(['%PDF-1.4\n/Type /Pages /Count 2'], 'first.pdf', {
+      type: 'application/pdf',
+    });
+    const secondFile = new File(['%PDF-1.4\n/Type /Pages /Count 3'], 'second.pdf', {
+      type: 'application/pdf',
+    });
+
+    fireEvent.change(fileInput, { target: { files: [firstFile, secondFile] } });
+    await waitFor(() => {
+      expect(screen.getByText('first.pdf')).toBeTruthy();
+      expect(screen.getByText('second.pdf')).toBeTruthy();
+    });
+
+    // 두 번째 파일을 첫 번째 위치로 이동
+    fireEvent.click(
+      screen.getByRole('button', { name: 'second.pdf 위로 이동' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'PDF 병합하기' }));
+
+    await waitFor(() => {
+      expect(mergeSpy).toHaveBeenCalledWith([secondFile, firstFile], ['', '']);
+    });
+  });
+
+  it('FixedResultPanel에서 출력 파일명 입력 시 .pdf 확장자가 자동 부착되고 완료 후 다시 다운로드할 수 있어야 한다', async () => {
+    vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
+      blob: new Blob(['merged pdf']),
+      filename: 'merged.pdf',
+    });
+    const downloadSpy = vi
+      .spyOn(api, 'triggerBlobDownload')
+      .mockImplementation(() => undefined);
+
+    const { container } = render(<PdfToolsPage />);
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+
+    const f1 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'a.pdf', {
+      type: 'application/pdf',
+    });
+    const f2 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'b.pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(fileInput, { target: { files: [f1, f2] } });
+
+    const filenameInput = (await screen.findByLabelText(
+      '출력 파일명',
+    )) as HTMLInputElement;
+    fireEvent.change(filenameInput, { target: { value: 'quarterly-report' } });
+    fireEvent.blur(filenameInput);
+
+    expect(filenameInput.value).toBe('quarterly-report.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: 'PDF 병합하기' }));
+
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledWith(
+        expect.any(Blob),
+        'quarterly-report.pdf',
+      );
+      expect(
+        screen.getByRole('button', { name: '다시 다운로드' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '다시 다운로드' }));
+    expect(downloadSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 

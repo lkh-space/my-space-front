@@ -15,16 +15,16 @@ export const VoiceVisualizer: React.FC<VoiceVisualizerProps> = ({
   const isActive = isSpeaking || isListening;
 
   const getPillText = () => {
-    if (isListening) return 'LISTENING (MIC INPUT)';
-    if (isSpeaking) return 'SPEAKING (TTS STREAMING)';
-    if (engineState === 'THINKING') return 'PROCESSING (SYNAPSE)';
-    return 'STANDBY (READY)';
+    if (isListening) return '음성 입력 중';
+    if (isSpeaking) return '음성 재생 중';
+    if (engineState === 'THINKING') return '응답 생성 중';
+    return '대기 중';
   };
 
   const getSubText = () => {
-    if (isListening) return 'WebAudio Mic: 48kHz';
-    if (isSpeaking) return 'Piper Fast-WASM: 24kHz';
-    return 'ONNX-WASM: 24kHz';
+    if (isListening) return '마이크 입력';
+    if (isSpeaking) return '브라우저 음성 합성';
+    return '텍스트 · 음성 지원';
   };
 
   // 10개 사운드바의 개별 설정 (색상 및 딜레이)

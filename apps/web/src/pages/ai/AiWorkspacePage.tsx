@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useInRouterContext, useSearchParams } from 'react-router-dom';
 import './ai-workspace-page.css';
 import { useOptionalCurrentUser } from '../../entities/auth';
 import { useAiStream } from '../../entities/ai';
@@ -13,22 +14,39 @@ import {
   PttInputBar,
   SpokenMessageCard,
   FollowUpInputBar,
+  NeuralStreamList,
 } from '../../features/ai';
 
 const GUEST_TOAST_MESSAGE = '체험 데이터가 임시 반영되었습니다. (서버 미저장)';
 
-export const AiWorkspacePage: React.FC = () => {
+interface AiWorkspacePageContentProps {
+  sessionIdFromUrl?: string | null;
+  onSyncSessionQuery?: (sessionId: string) => void;
+}
+
+const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
+  sessionIdFromUrl = null,
+  onSyncSessionQuery,
+}) => {
   const auth = useOptionalCurrentUser();
   const isGuest = Boolean(auth?.isGuest && !auth?.isOwner);
   const sandbox = useGuestSandbox();
   const { createNote: sandboxCreateNote } = sandbox;
   const toast = useOptionalToast();
+  const [actionFeedback, setActionFeedback] = useState<{
+    variant: 'success' | 'danger';
+    title: string;
+    message: string;
+  } | null>(null);
 
   const {
     engineState,
     isProcessing,
     processingElapsedMs,
     lastLatencyMs,
+    sessions,
+    activeSessionId,
+    selectSession,
     messages,
     audioSettings,
     isPlayingAudio,
@@ -42,7 +60,28 @@ export const AiWorkspacePage: React.FC = () => {
     sendFollowUpText,
     clearMessages,
     createNewSession,
-  } = useAiStream({ isGuest });
+  } = useAiStream({ isGuest, initialSessionId: sessionIdFromUrl });
+
+  useEffect(() => {
+    if (!isGuest && activeSessionId && onSyncSessionQuery && !sessionIdFromUrl) {
+      onSyncSessionQuery(activeSessionId);
+    }
+  }, [activeSessionId, isGuest, onSyncSessionQuery, sessionIdFromUrl]);
+
+  const handleSelectSession = useCallback(
+    (sessionId: string) => {
+      selectSession(sessionId);
+      onSyncSessionQuery?.(sessionId);
+    },
+    [onSyncSessionQuery, selectSession],
+  );
+
+  const handleCreateNewSession = useCallback(async () => {
+    const newId = await createNewSession();
+    if (!isGuest && newId) {
+      onSyncSessionQuery?.(newId);
+    }
+  }, [createNewSession, isGuest, onSyncSessionQuery]);
 
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const isSpaceKeyDownRef = useRef<boolean>(false);
@@ -126,12 +165,12 @@ export const AiWorkspacePage: React.FC = () => {
 
   const handleSaveToMarkdown = useCallback(
     async (content: string) => {
-      const title = `JARVIS Spoken Note - ${new Date().toLocaleDateString()}`;
+      const title = `AI 어시스턴트 노트 - ${new Date().toLocaleDateString()}`;
       if (isGuest) {
         sandboxCreateNote({
           title,
           content,
-          tags: ['jarvis', '체험'],
+          tags: ['ai-assistant', '체험'],
         });
         toast?.showToast({
           variant: 'info',
@@ -141,41 +180,45 @@ export const AiWorkspacePage: React.FC = () => {
       }
 
       try {
+        setActionFeedback(null);
         await createDocument({
           title,
           content,
-          tags: ['jarvis', 'ai-note'],
+          tags: ['ai-assistant', 'ai-note'],
         });
         addRecentTask(
           {
             title: `${title}.md`,
             type: 'markdown',
             status: 'COMPLETED',
-            detail: 'J.A.R.V.I.S. 음성 노트 마크다운 저장 완료',
+            detail: 'AI 어시스턴트 대화 마크다운 저장 완료',
           },
           { memoryOnly: isGuest },
         );
-        if (toast) {
-          toast.showToast({
-            variant: 'success',
-            message: '마크다운 문서 스튜디오에 성공적으로 저장되었습니다.',
-          });
-        } else {
-          alert('마크다운 문서 스튜디오에 성공적으로 저장되었습니다.');
-        }
+        const successMsg = '마크다운 문서 스튜디오에 성공적으로 저장되었습니다.';
+        toast?.showToast({
+          variant: 'success',
+          message: successMsg,
+        });
+        setActionFeedback({
+          variant: 'success',
+          title: '노트 저장 완료',
+          message: successMsg,
+        });
       } catch (err) {
         const msg =
           err instanceof Error
             ? err.message
             : '마크다운 노트 저장에 실패했습니다.';
-        if (toast) {
-          toast.showToast({
-            variant: 'danger',
-            message: msg,
-          });
-        } else {
-          alert(msg);
-        }
+        toast?.showToast({
+          variant: 'danger',
+          message: msg,
+        });
+        setActionFeedback({
+          variant: 'danger',
+          title: '노트 저장 실패',
+          message: msg,
+        });
       }
     },
     [isGuest, sandboxCreateNote, toast],
@@ -184,42 +227,55 @@ export const AiWorkspacePage: React.FC = () => {
   return (
     <div
       className="ai-workspace-container"
-      aria-label="my-space AI Workspace - J.A.R.V.I.S. Neural Core"
+      aria-label="my-space AI 어시스턴트 워크스페이스"
     >
       <div className="ai-workspace-grid">
         {/* ======================================================== */}
-        {/* 1. LEFT COLUMN: Holographic Neural Stage (7fr)           */}
+        {/* 1. LEFT SIDEBAR: 대화 이력 세션 목록                      */}
+        {/* ======================================================== */}
+        <aside className="ai-sessions-col" aria-label="대화 이력">
+          <NeuralStreamList
+            sessions={sessions}
+            activeSessionId={activeSessionId}
+            onSelectSession={handleSelectSession}
+            onNewSession={() => void handleCreateNewSession()}
+          />
+        </aside>
+
+        {/* ======================================================== */}
+        {/* 2. CENTER COLUMN: Assistant Core & Voice Stage           */}
         {/* ======================================================== */}
         <section
           className="ai-neural-stage-col"
-          aria-label="신경망 홀로그래픽 코어 스테이지"
+          aria-label="AI 어시스턴트 제어 및 음성 스테이지"
         >
           {/* Stage Header */}
           <header className="stage-header-bar">
             <div className="stage-persona-pill">
               <span className="persona-active-lamp" />
-              <span>J.A.R.V.I.S. Core (Active)</span>
+              <span>AI 어시스턴트</span>
             </div>
 
             <div className="stage-telemetry-strip">
               <span className="telemetry-online-tag">
                 <span className="tag-dot" />
-                {isGuest ? 'Sandbox Mock: Ready' : 'Neural Stream: Online'}
-              </span>
-              <span>/</span>
-              <span>
-                Local Latency: <strong className="text-on-surface">42ms</strong>
+                {isGuest ? '체험 모의 응답 대기' : '실시간 스트림 연결됨'}
               </span>
               {lastLatencyMs !== null && (
                 <>
                   <span>/</span>
                   <span className="telemetry-api-latency">
-                    API TTFT: <strong className="text-tertiary">{lastLatencyMs < 1000 ? `${lastLatencyMs}ms` : `${(lastLatencyMs / 1000).toFixed(2)}s`}</strong>
+                    첫 응답:{' '}
+                    <strong className="text-tertiary">
+                      {lastLatencyMs < 1000
+                        ? `${lastLatencyMs}ms`
+                        : `${(lastLatencyMs / 1000).toFixed(2)}s`}
+                    </strong>
                   </span>
                 </>
               )}
               <span>/</span>
-              <span className="telemetry-tag-synth">Holographic Synthesis</span>
+              <span className="telemetry-tag-synth">홈랩 컨텍스트 연동</span>
             </div>
           </header>
 
@@ -247,7 +303,7 @@ export const AiWorkspacePage: React.FC = () => {
             </InlineCallout>
           )}
 
-          {/* Central JARVIS Holographic Core */}
+          {/* Central Assistant Status Core */}
           <JarvisHoloCore engineState={engineState} />
 
           {/* Bottom Audio Controls & PTT Input */}
@@ -276,27 +332,29 @@ export const AiWorkspacePage: React.FC = () => {
         </section>
 
         {/* ======================================================== */}
-        {/* 2. RIGHT COLUMN: Spoken Transcript & Telemetry (5fr)     */}
+        {/* 3. RIGHT COLUMN: Conversation Transcript                 */}
         {/* ======================================================== */}
         <section
           className="ai-transcript-col"
-          aria-label="실시간 발화 트랜스크립트 및 텔레메트리"
+          aria-label="실시간 AI 대화 및 응답 기록"
         >
           {/* Header */}
           <header className="transcript-header-bar">
             <div className="transcript-header-left">
               <span className="online-glow-lamp" />
-              <h2 className="transcript-header-title">J.A.R.V.I.S.</h2>
-              <span className="model-badge-tag">Opus</span>
+              <h2 className="transcript-header-title">대화 기록</h2>
+              <span className="model-badge-tag">
+                {isGuest ? '체험 모드' : 'RAG · 음성'}
+              </span>
             </div>
 
             <div className="transcript-header-actions">
               <button
                 type="button"
                 className="header-icon-btn"
-                onClick={createNewSession}
-                title="새 스레드 시작"
-                aria-label="새 스레드 시작"
+                onClick={() => void handleCreateNewSession()}
+                title="새 대화 시작"
+                aria-label="새 대화 시작"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
               </button>
@@ -324,18 +382,38 @@ export const AiWorkspacePage: React.FC = () => {
             </div>
           </header>
 
+          {actionFeedback && (
+            <div className="px-4 pt-3">
+              <InlineCallout
+                variant={actionFeedback.variant}
+                title={actionFeedback.title}
+                action={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setActionFeedback(null)}
+                  >
+                    닫기
+                  </Button>
+                }
+              >
+                {actionFeedback.message}
+              </InlineCallout>
+            </div>
+          )}
+
           {/* Active Streaming Indeterminate Progress Bar */}
           {isProcessing && (
             <div
               className="stream-progress-strip"
               role="progressbar"
-              aria-label="J.A.R.V.I.S. 응답 생성 중"
+              aria-label="AI 어시스턴트 응답 생성 중"
             >
               <div className="stream-progress-bar-glow" />
               <div className="stream-progress-meta">
                 <span className="stream-progress-lamp" />
                 <span className="stream-progress-text">
-                  J.A.R.V.I.S. 신경망 연산 중 ({(processingElapsedMs / 1000).toFixed(1)}s)
+                  AI 어시스턴트 응답 생성 중 ({(processingElapsedMs / 1000).toFixed(1)}s)
                 </span>
               </div>
             </div>
@@ -364,6 +442,43 @@ export const AiWorkspacePage: React.FC = () => {
       </div>
     </div>
   );
+};
+
+const AiWorkspacePageWithRouter: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sessionIdFromUrl = searchParams.get('session');
+
+  const handleSyncSessionQuery = useCallback(
+    (sessionId: string) => {
+      if (!sessionId || searchParams.get('session') === sessionId) {
+        return;
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('session', sessionId);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [searchParams, setSearchParams],
+  );
+
+  return (
+    <AiWorkspacePageContent
+      sessionIdFromUrl={sessionIdFromUrl}
+      onSyncSessionQuery={handleSyncSessionQuery}
+    />
+  );
+};
+
+export const AiWorkspacePage: React.FC = () => {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return <AiWorkspacePageWithRouter />;
+  }
+  return <AiWorkspacePageContent />;
 };
 
 export default AiWorkspacePage;

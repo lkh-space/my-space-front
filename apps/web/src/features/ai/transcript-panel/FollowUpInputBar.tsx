@@ -32,7 +32,7 @@ export const FollowUpInputBar: React.FC<FollowUpInputBarProps> = ({ onSend, disa
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Reply or ask follow-up..."
+          placeholder="메시지를 입력하거나 후속 질문을 보내세요..."
           disabled={disabled}
           aria-label="후속 질문 입력"
         />
@@ -58,8 +58,8 @@ export const FollowUpInputBar: React.FC<FollowUpInputBarProps> = ({ onSend, disa
       </form>
 
       <div className="followup-hint-strip">
-        <span className="hint-left">Shift + Return for newline</span>
-        <span className="hint-right">GPT-4o / WASM</span>
+        <span className="hint-left">Enter로 전송 · Shift+Enter 줄바꿈</span>
+        <span className="hint-right">텍스트 · 음성 지원</span>
       </div>
     </div>
   );

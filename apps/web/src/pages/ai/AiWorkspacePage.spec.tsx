@@ -1,6 +1,8 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AuthProvider, CurrentUser } from '../../entities/auth';
+import * as aiClient from '../../entities/ai/api/aiClient';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { ToastProvider } from '../../shared/ui';
 import { AiWorkspacePage } from './AiWorkspacePage';
@@ -19,32 +21,41 @@ describe('AiWorkspacePage Component', () => {
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('페이지 마운트 시 신경망 코어와 우측 트랜스크립트 패널이 정상 렌더링되어야 한다', () => {
+  it('페이지 마운트 시 좌측 대화 이력·중앙 제어 코어·우측 대화 기록 패널이 정상 렌더링되어야 한다', () => {
     render(<AiWorkspacePage />);
 
-    // 좌측 코어 스테이지
-    expect(screen.getByText('J.A.R.V.I.S. Core (Active)')).toBeTruthy();
-    expect(screen.getByText('Neural Stream: Online')).toBeTruthy();
-    expect(screen.getByText('Holographic Synthesis')).toBeTruthy();
-    expect(screen.getByText('98.4% SYNAPSE')).toBeTruthy();
+    // 좌측 세션 목록
+    expect(screen.getByText('대화 이력')).toBeTruthy();
+
+    // 중앙 스테이지 (한국어 v2 톤, 하드코딩 가짜 지연 수치 미노출)
+    expect(screen.getAllByText('AI 어시스턴트').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('실시간 스트림 연결됨')).toBeTruthy();
+    expect(screen.getByText('홈랩 컨텍스트 연동')).toBeTruthy();
+    expect(screen.queryByText(/42ms/)).toBeNull();
+    expect(screen.queryByText('98.4% SYNAPSE')).toBeNull();
 
     // 오디오 컨트롤 및 PTT
-    expect(screen.getByText('PTT: Hold Space')).toBeTruthy();
-    expect(screen.getByText('Mute Mic')).toBeTruthy();
-    expect(screen.getByText('Interrupt Speech')).toBeTruthy();
+    expect(screen.getByText('길게 눌러 말하기 (Space)')).toBeTruthy();
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
+    expect(screen.getByText('발화 중단')).toBeTruthy();
 
     // 우측 패널
-    expect(screen.getByRole('heading', { name: 'J.A.R.V.I.S.' })).toBeTruthy();
-    expect(screen.getByText('Opus')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Reply or ask follow-up...')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '대화 기록' })).toBeTruthy();
+    expect(screen.getByText('RAG · 음성')).toBeTruthy();
+    expect(
+      screen.getByPlaceholderText('메시지를 입력하거나 후속 질문을 보내세요...'),
+    ).toBeTruthy();
   });
 
   it('후속 질문 전송 시 메시지 목록에 추가되고 스트리밍 응답이 표출되어야 한다', () => {
     render(<AiWorkspacePage />);
 
-    const input = screen.getByPlaceholderText('Reply or ask follow-up...');
+    const input = screen.getByPlaceholderText(
+      '메시지를 입력하거나 후속 질문을 보내세요...',
+    );
     fireEvent.change(input, { target: { value: 'Analyze thread stalls' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
@@ -54,13 +65,56 @@ describe('AiWorkspacePage Component', () => {
   it('Alt+M 단축키 입력 시 마이크 음소거가 토글되어야 한다', () => {
     render(<AiWorkspacePage />);
 
-    expect(screen.getByText('Mute Mic')).toBeTruthy();
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'm', code: 'KeyM', altKey: true });
-    expect(screen.getByText('Unmute Mic')).toBeTruthy();
+    expect(screen.getByText('음소거 해제')).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'm', code: 'KeyM', altKey: true });
-    expect(screen.getByText('Mute Mic')).toBeTruthy();
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
+  });
+
+  it('라우터 환경에서 좌측 세션 클릭 시 ?session= 쿼리 파라미터와 활성 세션이 동기화되어야 한다', async () => {
+    vi.useRealTimers();
+    vi.spyOn(aiClient, 'fetchNeuralSessions').mockResolvedValueOnce([
+      {
+        id: 'sess-1',
+        title: '인프라 점검 세션',
+        status: 'LIVE',
+        createdAt: '2026-11-22T09:00:00.000Z',
+        updatedAt: '2026-11-22T09:00:00.000Z',
+      },
+      {
+        id: 'sess-2',
+        title: '노트 요약 세션',
+        status: 'idle',
+        createdAt: '2026-11-22T08:00:00.000Z',
+        updatedAt: '2026-11-22T08:00:00.000Z',
+      },
+    ]);
+
+    const LocationTracker = () => {
+      const loc = useLocation();
+      return <div data-testid="ai-loc">{`${loc.pathname}${loc.search}`}</div>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/spaces/ai?session=sess-2']}>
+        <LocationTracker />
+        <AiWorkspacePage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('인프라 점검 세션')).toBeTruthy();
+    expect(screen.getByText('노트 요약 세션')).toBeTruthy();
+    expect(screen.getByTestId('ai-loc').textContent).toBe('/spaces/ai?session=sess-2');
+
+    fireEvent.click(screen.getByText('인프라 점검 세션'));
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-loc').textContent).toBe(
+        '/spaces/ai?session=sess-1',
+      );
+    });
   });
 
   it('GUEST 모드에서는 AI 서버/WebSocket 호출 없이 체험 모의 응답을 제공하고 마크다운 저장 시 인메모리 샌드박스에만 기록한다', async () => {
@@ -89,11 +143,13 @@ describe('AiWorkspacePage Component', () => {
       expect(
         screen.getByText('방문자 체험 AI 모의 어시스턴트'),
       ).toBeTruthy();
-      expect(screen.getByText('Sandbox Mock: Ready')).toBeTruthy();
+      expect(screen.getByText('체험 모의 응답 대기')).toBeTruthy();
       expect(fetchMock).not.toHaveBeenCalled();
 
       // 질문 전송 -> 인메모리 사전 정의 모의 응답 출력
-      const input = screen.getByPlaceholderText('Reply or ask follow-up...');
+      const input = screen.getByPlaceholderText(
+        '메시지를 입력하거나 후속 질문을 보내세요...',
+      );
       fireEvent.change(input, { target: { value: '노트 관리 방법 알려줘' } });
       fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
@@ -102,9 +158,9 @@ describe('AiWorkspacePage Component', () => {
         screen.getByText(/인메모리 샌드박스 노트에 임시 저장/),
       ).toBeTruthy();
 
-      // Save to Markdown -> GuestSandboxStore.notes에 저장되고 localStorage는 비어 있어야 함
+      // 노트로 저장 -> GuestSandboxStore.notes에 저장되고 localStorage는 비어 있어야 함
       const saveButtons = screen.getAllByRole('button', {
-        name: /Save to Markdown/i,
+        name: /노트로 저장/i,
       });
       fireEvent.click(saveButtons[saveButtons.length - 1]);
 

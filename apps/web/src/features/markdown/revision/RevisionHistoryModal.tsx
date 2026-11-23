@@ -7,6 +7,7 @@ import {
   RevisionCompareResponse,
   RevisionSummary,
 } from '../../../entities/markdown';
+import { Button, ModalDialog, useOptionalToast } from '../../../shared/ui';
 
 interface RevisionHistoryModalProps {
   documentId: string;
@@ -14,6 +15,7 @@ interface RevisionHistoryModalProps {
   onClose: () => void;
   onRestored?: () => void;
   onRestoreSuccess?: () => void;
+  initialVersion?: number | null;
 }
 
 interface DiffLineItem {
@@ -34,13 +36,16 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
   onClose,
   onRestored,
   onRestoreSuccess,
+  initialVersion = null,
 }) => {
+  const toast = useOptionalToast();
   const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
   const [selectedV1, setSelectedV1] = useState<number | null>(null);
   const [selectedV2, setSelectedV2] = useState<number | null>(null);
   const [diffData, setDiffData] = useState<RevisionCompareResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
+  const [confirmRestoreVersion, setConfirmRestoreVersion] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // 리비전 목록 조회
@@ -55,7 +60,20 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
       .then((data) => {
         if (!isMounted) return;
         setRevisions(data);
-        if (data.length >= 2) {
+        const targetIndex =
+          initialVersion !== null
+            ? data.findIndex((item) => item.version === initialVersion)
+            : -1;
+        if (targetIndex >= 0) {
+          const baseIndex =
+            targetIndex + 1 < data.length
+              ? targetIndex + 1
+              : targetIndex > 0
+                ? targetIndex - 1
+                : targetIndex;
+          setSelectedV2(data[targetIndex].version);
+          setSelectedV1(data[baseIndex].version);
+        } else if (data.length >= 2) {
           setSelectedV1(data[1].version);
           setSelectedV2(data[0].version);
         } else if (data.length === 1) {
@@ -74,7 +92,7 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, documentId]);
+  }, [isOpen, documentId, initialVersion]);
 
   // 두 버전 선택 시 비교 수행
   useEffect(() => {
@@ -96,31 +114,45 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
     };
   }, [documentId, selectedV1, selectedV2, isOpen]);
 
-  // ESC 키 닫기
+  // ESC 키 닫기 (복원 확인 모달이 열려 있을 때는 확인 모달이 ESC를 처리)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || confirmRestoreVersion !== null) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, confirmRestoreVersion, onClose]);
 
-  // 과거 버전 복원
-  const handleRestore = async (version: number) => {
-    const ok = window.confirm(`정말로 v${version} 버전으로 문서를 복원하시겠습니까?`);
-    if (!ok) return;
+  // 과거 버전 복원 확인 모달 열기
+  const handleRestore = (version: number) => {
+    setError(null);
+    setConfirmRestoreVersion(version);
+  };
 
+  // 과거 버전 실제 복원 실행
+  const confirmAndRestore = async () => {
+    if (confirmRestoreVersion === null) return;
+    const targetVersion = confirmRestoreVersion;
     setIsRestoring(true);
     try {
-      await restoreRevision(documentId, version);
-      alert(`v${version} 버전으로 복원되었습니다.`);
+      await restoreRevision(documentId, targetVersion);
+      setConfirmRestoreVersion(null);
+      toast?.showToast({
+        variant: 'success',
+        message: `v${targetVersion} 버전으로 복원되었습니다.`,
+      });
       if (onRestored) onRestored();
       if (onRestoreSuccess) onRestoreSuccess();
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '복원에 실패했습니다.';
-      alert(msg);
+      setError(msg);
+      setConfirmRestoreVersion(null);
+      toast?.showToast({
+        variant: 'danger',
+        message: msg,
+      });
     } finally {
       setIsRestoring(false);
     }
@@ -309,7 +341,7 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
                       disabled={isRestoring}
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleRestore(rev.version);
+                        handleRestore(rev.version);
                       }}
                       className="mt-2 w-full py-1 rounded bg-surface-container hover:bg-surface-container-highest text-on-surface hover:text-white text-[10px] font-medium transition-colors flex items-center justify-center gap-1 border border-outline-variant"
                     >
@@ -425,6 +457,46 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ModalDialog
+        isOpen={confirmRestoreVersion !== null}
+        onClose={() => {
+          if (!isRestoring) {
+            setConfirmRestoreVersion(null);
+          }
+        }}
+        size="sm"
+        title="문서 버전 복원 확인"
+        description={
+          confirmRestoreVersion !== null
+            ? `현재 문서를 v${confirmRestoreVersion} 버전의 내용으로 되돌립니다. 복원 시 새 버전 이력이 생성됩니다.`
+            : undefined
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isRestoring}
+              onClick={() => setConfirmRestoreVersion(null)}
+            >
+              취소
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              isLoading={isRestoring}
+              onClick={() => void confirmAndRestore()}
+            >
+              복원 실행
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body-sm text-on-surface-variant">
+          정말로 v{confirmRestoreVersion ?? ''} 버전으로 문서를 복원하시겠습니까?
+        </p>
+      </ModalDialog>
     </div>
   );
 };
