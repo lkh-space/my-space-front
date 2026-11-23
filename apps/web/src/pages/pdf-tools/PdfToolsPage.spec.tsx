@@ -1,10 +1,25 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { PDFDocument } from 'pdf-lib';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PdfToolsPage } from './PdfToolsPage';
 import { AuthProvider } from '../../entities/auth';
 import * as pdfEntity from '../../entities/pdf';
+import * as localPdfEngine from './localPdfEngine';
+import { readBlobAsUint8Array } from './localPdfInspector';
 import * as api from '../../shared/api';
 import { getRecentTasks } from '../../shared/utils/storage';
+
+async function createRealPdfFile(
+  name: string,
+  pageWidths: number[] = [300],
+): Promise<File> {
+  const doc = await PDFDocument.create();
+  for (const width of pageWidths) {
+    doc.addPage([width, 400]);
+  }
+  const bytes = await doc.save();
+  return new File([new Uint8Array(bytes)], name, { type: 'application/pdf' });
+}
 
 describe('PdfToolsPage', () => {
   beforeEach(() => {
@@ -171,11 +186,8 @@ describe('PdfToolsPage', () => {
     });
   });
 
-  it('병합 작업 실행 시 백엔드 mergePdf를 호출하고 파일 다운로드 및 최근 작업 등록이 이루어져야 한다', async () => {
-    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
-      blob: new Blob(['merged pdf']),
-      filename: 'merged.pdf',
-    });
+  it('비암호화 ≤20MB 병합 실행 시 서버 mergePdf 호출 없이 브라우저 로컬(pdf-lib)에서 병합해 다운로드 및 최근 작업을 등록해야 한다', async () => {
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf');
     const downloadSpy = vi
       .spyOn(api, 'triggerBlobDownload')
       .mockImplementation(() => {
@@ -187,8 +199,8 @@ describe('PdfToolsPage', () => {
       'input[type="file"]',
     ) as HTMLInputElement;
 
-    const file1 = new File(['%PDF-1'], 'doc1.pdf', { type: 'application/pdf' });
-    const file2 = new File(['%PDF-2'], 'doc2.pdf', { type: 'application/pdf' });
+    const file1 = await createRealPdfFile('doc1.pdf', [200, 210]);
+    const file2 = await createRealPdfFile('doc2.pdf', [300, 310, 320]);
 
     fireEvent.change(fileInput, { target: { files: [file1, file2] } });
 
@@ -201,12 +213,19 @@ describe('PdfToolsPage', () => {
     fireEvent.click(executeBtn);
 
     await waitFor(() => {
-      expect(mergeSpy).toHaveBeenCalledTimes(1);
       expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'merged.pdf');
       expect(
         screen.getByText(/작업이 완료되어 'merged.pdf' 파일이 다운로드되었습니다/),
       ).toBeTruthy();
     });
+
+    expect(mergeSpy).not.toHaveBeenCalled();
+
+    const downloadedBlob = downloadSpy.mock.calls[0][0] as Blob;
+    const mergedDoc = await PDFDocument.load(
+      await readBlobAsUint8Array(downloadedBlob),
+    );
+    expect(mergedDoc.getPageCount()).toBe(5);
 
     // 최근 작업 이력에 등록되었는지 로컬스토리지 확인
     const recentTasks = getRecentTasks();
@@ -214,8 +233,8 @@ describe('PdfToolsPage', () => {
     expect(recentTasks[0].detail).toBe('2개 파일 병합 완료');
   });
 
-  it('백엔드에서 도메인 비즈니스 에러 반환 시 친절한 한국어 에러 메시지를 표시해야 한다', async () => {
-    vi.spyOn(pdfEntity, 'mergePdf').mockRejectedValue(
+  it('암호화 PDF 등 서버 위임 작업에서 백엔드가 도메인 비즈니스 에러 반환 시 친절한 한국어 에러 메시지를 표시해야 한다', async () => {
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockRejectedValue(
       new api.ApiError({
         statusCode: 400,
         code: 'PDF_INVALID_PASSWORD',
@@ -230,15 +249,24 @@ describe('PdfToolsPage', () => {
       'input[type="file"]',
     ) as HTMLInputElement;
 
-    const file1 = new File(['%PDF-1'], 'f1.pdf', { type: 'application/pdf' });
-    const file2 = new File(['%PDF-2'], 'f2.pdf', { type: 'application/pdf' });
+    const encryptedFile = new File(
+      ['%PDF-1.4\n1 0 obj << /Type /Pages /Count 2 >> endobj\n/Encrypt'],
+      'f1.pdf',
+      { type: 'application/pdf' },
+    );
+    const plainFile = await createRealPdfFile('f2.pdf', [300]);
 
-    fireEvent.change(fileInput, { target: { files: [file1, file2] } });
+    fireEvent.change(fileInput, { target: { files: [encryptedFile, plainFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
+    });
 
     const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
     fireEvent.click(executeBtn);
 
     await waitFor(() => {
+      expect(mergeSpy).toHaveBeenCalledTimes(1);
       expect(
         screen.getByText(
           '비밀번호가 올바르지 않습니다. 암호를 다시 확인해 주세요.',
@@ -357,12 +385,11 @@ describe('PdfToolsPage', () => {
       expect(executeBtn.hasAttribute('disabled')).toBe(true);
     });
 
-    it('split-range 모드에서 유효한 페이지 범위 입력 후 실행 시 splitPdfRange를 호출해야 한다', async () => {
-      const splitRangeSpy = vi.spyOn(pdfEntity, 'splitPdfRange').mockResolvedValueOnce({
-        blob: new Blob(['dummy split']),
-        filename: 'extracted.pdf',
-      });
-      vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
+    it('비암호화 ≤20MB split-range 모드에서 유효한 페이지 범위 입력 후 실행 시 서버 호출 없이 로컬에서 추출해야 한다', async () => {
+      const splitRangeSpy = vi.spyOn(pdfEntity, 'splitPdfRange');
+      const downloadSpy = vi
+        .spyOn(api, 'triggerBlobDownload')
+        .mockImplementation(() => undefined);
 
       const { container } = render(<PdfToolsPage />);
 
@@ -370,7 +397,7 @@ describe('PdfToolsPage', () => {
       fireEvent.click(splitRangeTab);
 
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-      const file = new File(['%PDF-1.4 test'], 'test.pdf', { type: 'application/pdf' });
+      const file = await createRealPdfFile('test.pdf', [100, 200, 300, 400, 500]);
       fireEvent.change(fileInput, { target: { files: [file] } });
 
       await waitFor(() => {
@@ -379,23 +406,28 @@ describe('PdfToolsPage', () => {
 
       // 페이지 범위 입력
       const rangeInput = screen.getByLabelText(/추출할 페이지 범위/i);
-      fireEvent.change(rangeInput, { target: { value: '1-3, 5' } });
+      fireEvent.change(rangeInput, { target: { value: '1-2, 5' } });
 
       const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
       fireEvent.click(executeBtn);
 
       await waitFor(() => {
-        expect(splitRangeSpy).toHaveBeenCalledWith(file, '1-3, 5', undefined);
-        expect(api.triggerBlobDownload).toHaveBeenCalledWith(expect.any(Blob), 'extracted.pdf');
+        expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'extracted.pdf');
       });
+      expect(splitRangeSpy).not.toHaveBeenCalled();
+
+      const extractedBlob = downloadSpy.mock.calls[0][0] as Blob;
+      const extractedDoc = await PDFDocument.load(
+        await readBlobAsUint8Array(extractedBlob),
+      );
+      expect(extractedDoc.getPageCount()).toBe(3);
     });
 
-    it('split-all 모드에서 실행 시 splitPdfAll을 호출하고 ZIP 파일을 다운로드해야 한다', async () => {
-      const splitAllSpy = vi.spyOn(pdfEntity, 'splitPdfAll').mockResolvedValueOnce({
-        blob: new Blob(['dummy zip']),
-        filename: 'split_pages.zip',
-      });
-      vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
+    it('비암호화 ≤20MB split-all 모드에서 실행 시 서버 호출 없이 로컬에서 ZIP 파일을 생성·다운로드해야 한다', async () => {
+      const splitAllSpy = vi.spyOn(pdfEntity, 'splitPdfAll');
+      const downloadSpy = vi
+        .spyOn(api, 'triggerBlobDownload')
+        .mockImplementation(() => undefined);
 
       const { container } = render(<PdfToolsPage />);
 
@@ -403,7 +435,7 @@ describe('PdfToolsPage', () => {
       fireEvent.click(splitAllTab);
 
       const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-      const file = new File(['%PDF-1.4 test'], 'test.pdf', { type: 'application/pdf' });
+      const file = await createRealPdfFile('test.pdf', [120, 220, 320]);
       fireEvent.change(fileInput, { target: { files: [file] } });
 
       await waitFor(() => {
@@ -414,9 +446,9 @@ describe('PdfToolsPage', () => {
       fireEvent.click(executeBtn);
 
       await waitFor(() => {
-        expect(splitAllSpy).toHaveBeenCalledWith(file, undefined);
-        expect(api.triggerBlobDownload).toHaveBeenCalledWith(expect.any(Blob), 'split_pages.zip');
+        expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'split_pages.zip');
       });
+      expect(splitAllSpy).not.toHaveBeenCalled();
     });
 
     it('unlock 모드에서 비밀번호 없이 실행하면 경고 배너를 띄워야 한다', async () => {
@@ -526,12 +558,12 @@ describe('PdfToolsPage', () => {
     });
   });
 
-  describe('ADR-0009 실행 경로 안내 및 오프라인 차단', () => {
-    it('암호화 파일·20MB 초과·암호 해제 모드일 때 서버 위임 (qpdf) 경로 배지를 표시한다', async () => {
+  describe('ADR-0009 실행 경로 안내, 오프라인 동작 및 서버 위임 폴백', () => {
+    it('일반 파일은 브라우저 로컬 (≤20MB), 암호화 파일·암호 해제 모드일 때 서버 위임 (qpdf) 경로 배지를 표시한다', async () => {
       const inspectServerSpy = vi.spyOn(pdfEntity, 'inspectPdf');
 
       const { container } = render(<PdfToolsPage />);
-      expect(screen.getByText('표준 PDF (20MB 이하)')).toBeTruthy();
+      expect(screen.getByText('브라우저 로컬 (≤20MB)')).toBeTruthy();
 
       const fileInput = container.querySelector(
         'input[type="file"]',
@@ -554,7 +586,11 @@ describe('PdfToolsPage', () => {
       expect(screen.getByText('서버 위임 (qpdf)')).toBeTruthy();
     });
 
-    it('오프라인 상태에서는 안내 메시지를 표시하고 작업 실행 버튼을 비활성화한다', async () => {
+    it('오프라인 상태에서는 서버 위임(unlock·암호화) 실행만 차단하고, 비암호화 ≤20MB 로컬 병합은 정상 실행되어야 한다', async () => {
+      const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf');
+      const downloadSpy = vi
+        .spyOn(api, 'triggerBlobDownload')
+        .mockImplementation(() => undefined);
       const originalOnLineDescriptor = Object.getOwnPropertyDescriptor(
         window.navigator,
         'onLine',
@@ -571,22 +607,32 @@ describe('PdfToolsPage', () => {
         const fileInput = container.querySelector(
           'input[type="file"]',
         ) as HTMLInputElement;
-        const file1 = new File(['%PDF-1.4'], 'a.pdf', {
-          type: 'application/pdf',
-        });
-        const file2 = new File(['%PDF-1.4'], 'b.pdf', {
-          type: 'application/pdf',
-        });
+        const file1 = await createRealPdfFile('a.pdf', [200]);
+        const file2 = await createRealPdfFile('b.pdf', [300]);
         fireEvent.change(fileInput, { target: { files: [file1, file2] } });
 
         await waitFor(() => {
-          expect(
-            screen.getByText(/오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다/),
-          ).toBeTruthy();
+          expect(screen.getByText('a.pdf')).toBeTruthy();
+          expect(screen.getByText('b.pdf')).toBeTruthy();
         });
 
         const executeBtn = screen.getByRole('button', { name: /작업 실행/i });
-        expect(executeBtn.hasAttribute('disabled')).toBe(true);
+        expect(executeBtn.hasAttribute('disabled')).toBe(false);
+
+        fireEvent.click(executeBtn);
+        await waitFor(() => {
+          expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'merged.pdf');
+        });
+        expect(mergeSpy).not.toHaveBeenCalled();
+
+        // unlock(서버 위임 필수) 탭 전환 시 오프라인 차단 확인
+        fireEvent.click(screen.getByRole('tab', { name: /암호 해제/ }));
+        expect(
+          screen.getByText(/오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다/),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole('button', { name: /작업 실행/i }).hasAttribute('disabled'),
+        ).toBe(true);
       } finally {
         if (originalOnLineDescriptor) {
           Object.defineProperty(
@@ -603,13 +649,70 @@ describe('PdfToolsPage', () => {
         window.dispatchEvent(new Event('online'));
       }
     });
+
+    it('로컬 엔진이 LocalPdfUnsupportedError를 던지면 온라인 상태에서 작업 전체를 서버 API로 위임해야 한다', async () => {
+      vi.spyOn(localPdfEngine, 'mergePdfLocally').mockRejectedValueOnce(
+        new localPdfEngine.LocalPdfUnsupportedError('unsupported feature'),
+      );
+      const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValueOnce({
+        blob: new Blob(['server merged pdf']),
+        filename: 'merged.pdf',
+      });
+      const downloadSpy = vi
+        .spyOn(api, 'triggerBlobDownload')
+        .mockImplementation(() => undefined);
+
+      const { container } = render(<PdfToolsPage />);
+      const fileInput = container.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      const f1 = await createRealPdfFile('u1.pdf', [200]);
+      const f2 = await createRealPdfFile('u2.pdf', [200]);
+      fireEvent.change(fileInput, { target: { files: [f1, f2] } });
+
+      await waitFor(() => {
+        expect(screen.getByText('u1.pdf')).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /작업 실행/i }));
+
+      await waitFor(() => {
+        expect(mergeSpy).toHaveBeenCalledWith([f1, f2], ['', '']);
+        expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'merged.pdf');
+      });
+    });
+
+    it('로컬 범위 유효성 검증 오류(LocalPdfValidationError)는 서버로 재시도하지 않고 즉시 오류를 안내해야 한다', async () => {
+      const splitRangeSpy = vi.spyOn(pdfEntity, 'splitPdfRange');
+      const { container } = render(<PdfToolsPage />);
+
+      fireEvent.click(screen.getByRole('tab', { name: /범위 분할/ }));
+      const fileInput = container.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      const f1 = await createRealPdfFile('two-page.pdf', [200, 220]);
+      fireEvent.change(fileInput, { target: { files: [f1] } });
+
+      await waitFor(() => {
+        expect(screen.getByText('two-page.pdf')).toBeTruthy();
+      });
+
+      fireEvent.change(screen.getByLabelText(/추출할 페이지 범위/i), {
+        target: { value: '1-99' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /작업 실행/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/유효하지 않은 페이지 범위입니다/i),
+        ).toBeTruthy();
+      });
+      expect(splitRangeSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('GUEST 모드에서 PDF 작업 완료 시 최근 작업 이력을 localStorage에 기록하지 않고 인메모리만 갱신해야 한다', async () => {
-    vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
-      blob: new Blob(['merged pdf']),
-      filename: 'merged.pdf',
-    });
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf');
     vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
 
@@ -630,12 +733,8 @@ describe('PdfToolsPage', () => {
     const fileInput = container.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
-    const f1 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'guest1.pdf', {
-      type: 'application/pdf',
-    });
-    const f2 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'guest2.pdf', {
-      type: 'application/pdf',
-    });
+    const f1 = await createRealPdfFile('guest1.pdf', [200]);
+    const f2 = await createRealPdfFile('guest2.pdf', [300]);
 
     fireEvent.change(fileInput, { target: { files: [f1, f2] } });
     await waitFor(() => {
@@ -649,28 +748,24 @@ describe('PdfToolsPage', () => {
       ).toBeTruthy();
     });
 
+    expect(mergeSpy).not.toHaveBeenCalled();
     expect(setItemSpy).not.toHaveBeenCalled();
     expect(getRecentTasks({ memoryOnly: true })[0]?.title).toBe('guest1.pdf');
   });
 
-  it('SortableFileList의 위로/아래로 이동 버튼으로 순서를 변경하면 변경된 파일 순서로 mergePdf를 호출해야 한다', async () => {
-    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
-      blob: new Blob(['reordered pdf']),
-      filename: 'merged.pdf',
-    });
-    vi.spyOn(api, 'triggerBlobDownload').mockImplementation(() => undefined);
+  it('SortableFileList의 위로/아래로 이동 버튼으로 순서를 변경하면 변경된 파일 순서로 로컬 병합이 수행되어야 한다', async () => {
+    const mergeSpy = vi.spyOn(pdfEntity, 'mergePdf');
+    const downloadSpy = vi
+      .spyOn(api, 'triggerBlobDownload')
+      .mockImplementation(() => undefined);
 
     const { container } = render(<PdfToolsPage />);
     const fileInput = container.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
 
-    const firstFile = new File(['%PDF-1.4\n/Type /Pages /Count 2'], 'first.pdf', {
-      type: 'application/pdf',
-    });
-    const secondFile = new File(['%PDF-1.4\n/Type /Pages /Count 3'], 'second.pdf', {
-      type: 'application/pdf',
-    });
+    const firstFile = await createRealPdfFile('first.pdf', [111]);
+    const secondFile = await createRealPdfFile('second.pdf', [222, 333]);
 
     fireEvent.change(fileInput, { target: { files: [firstFile, secondFile] } });
     await waitFor(() => {
@@ -686,15 +781,16 @@ describe('PdfToolsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'PDF 병합하기' }));
 
     await waitFor(() => {
-      expect(mergeSpy).toHaveBeenCalledWith([secondFile, firstFile], ['', '']);
+      expect(downloadSpy).toHaveBeenCalledWith(expect.any(Blob), 'merged.pdf');
     });
+    expect(mergeSpy).not.toHaveBeenCalled();
+
+    const mergedBlob = downloadSpy.mock.calls[0][0] as Blob;
+    const loaded = await PDFDocument.load(await readBlobAsUint8Array(mergedBlob));
+    expect(loaded.getPages().map((p) => p.getWidth())).toEqual([222, 333, 111]);
   });
 
   it('FixedResultPanel에서 출력 파일명 입력 시 .pdf 확장자가 자동 부착되고 완료 후 다시 다운로드할 수 있어야 한다', async () => {
-    vi.spyOn(pdfEntity, 'mergePdf').mockResolvedValue({
-      blob: new Blob(['merged pdf']),
-      filename: 'merged.pdf',
-    });
     const downloadSpy = vi
       .spyOn(api, 'triggerBlobDownload')
       .mockImplementation(() => undefined);
@@ -704,12 +800,8 @@ describe('PdfToolsPage', () => {
       'input[type="file"]',
     ) as HTMLInputElement;
 
-    const f1 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'a.pdf', {
-      type: 'application/pdf',
-    });
-    const f2 = new File(['%PDF-1.4\n/Type /Pages /Count 1'], 'b.pdf', {
-      type: 'application/pdf',
-    });
+    const f1 = await createRealPdfFile('a.pdf', [200]);
+    const f2 = await createRealPdfFile('b.pdf', [300]);
     fireEvent.change(fileInput, { target: { files: [f1, f2] } });
 
     const filenameInput = (await screen.findByLabelText(

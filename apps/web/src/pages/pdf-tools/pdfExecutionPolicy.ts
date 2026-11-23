@@ -6,7 +6,7 @@ export const PDF_LOCAL_TOTAL_LIMIT_BYTES = 20 * 1024 * 1024; // 20MB (ADR-0009)
 export const PDF_MAX_FILE_COUNT = 20;
 
 export interface PdfExecutionRouteInfo {
-  route: 'standard' | 'server-required';
+  route: 'local' | 'server-required';
   badgeLabel: string;
   reason: string;
   badgeTone: 'success' | 'warning';
@@ -15,7 +15,7 @@ export interface PdfExecutionRouteInfo {
 /**
  * ADR-0009 작업 단위 경로 판정 규칙:
  * - unlock 모드, 암호화 PDF 포함, 입력 총합 20MB 초과 시 작업 전체를 서버 qpdf 엔진에 위임한다.
- * - 비암호화 20MB 이하 작업도 현재 SCR-051에서는 실행 시 홈랩 PDF API로 전송해 처리한다.
+ * - 비암호화 20MB 이하 병합·분할 작업은 서버 업로드 없이 브라우저 로컬(pdf-lib)에서 즉시 처리한다.
  */
 export function evaluatePdfExecutionRoute(
   mode: PdfOperationMode,
@@ -55,10 +55,10 @@ export function evaluatePdfExecutionRoute(
   }
 
   return {
-    route: 'standard',
-    badgeLabel: '표준 PDF (20MB 이하)',
+    route: 'local',
+    badgeLabel: '브라우저 로컬 (≤20MB)',
     reason:
-      '비암호화 20MB 이하 작업입니다. 실행 버튼을 누르면 홈랩 PDF 엔진으로 전송해 처리합니다.',
+      '비암호화 20MB 이하 작업은 서버 업로드 없이 브라우저(pdf-lib)에서 즉시 처리됩니다.',
     badgeTone: 'success',
   };
 }

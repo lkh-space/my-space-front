@@ -34,6 +34,7 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
   const meta = PDF_OPERATION_METAS[mode];
   const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
   const routeInfo = evaluatePdfExecutionRoute(mode, files);
+  const isBlockedByOffline = !isOnline && routeInfo.route === 'server-required';
 
   // 실행 유효성 검증
   let canExecute = false;
@@ -123,7 +124,7 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
           </p>
         </div>
 
-        {!isOnline && (
+        {isBlockedByOffline && (
           <p role="status" className="pdf-offline-warning">
             오프라인 상태에서는 서버 PDF 처리를 실행할 수 없습니다. 네트워크
             연결 후 다시 시도해 주세요.
@@ -154,7 +155,7 @@ export const PdfExecutionSummary: React.FC<PdfExecutionSummaryProps> = ({
             type="button"
             className="pdf-execute-btn"
             onClick={onExecute}
-            disabled={!canExecute || isProcessing || !isOnline}
+            disabled={!canExecute || isProcessing || isBlockedByOffline}
           >
             <span className="material-symbols-outlined">
               {isProcessing ? 'progress_activity' : 'play_arrow'}

@@ -17,7 +17,15 @@ import {
   PDF_MAX_FILE_COUNT,
   PDF_MAX_SINGLE_FILE_BYTES,
   PDF_MAX_TOTAL_BYTES,
+  evaluatePdfExecutionRoute,
 } from './pdfExecutionPolicy';
+import {
+  LocalPdfUnsupportedError,
+  LocalPdfValidationError,
+  mergePdfLocally,
+  splitPdfAllLocally,
+  splitPdfRangeLocally,
+} from './localPdfEngine';
 import { useOptionalCurrentUser } from '../../entities/auth';
 import {
   mergePdf,
@@ -48,6 +56,17 @@ interface BannerAlert {
  * 백엔드 도메인 비즈니스 에러 코드를 친절한 안내 메시지로 변환합니다.
  */
 function getDomainErrorMessage(err: unknown, t: TFunction): string {
+  if (err instanceof LocalPdfValidationError) {
+    if (err.code === 'PDF_INVALID_PAGE_RANGE') {
+      return t('pdfTools.alerts.errors.invalidPageRange');
+    }
+    return t('pdfTools.alerts.errors.minFileCountNotMet');
+  }
+
+  if (err instanceof LocalPdfCorruptedError) {
+    return err.message || t('pdfTools.alerts.errors.corruptedFile');
+  }
+
   if (err instanceof ApiError) {
     switch (err.code) {
       case 'PDF_INVALID_PASSWORD':
@@ -328,11 +347,14 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     [files],
   );
 
-  // 작업 실행 핸들러 (실제 백엔드 API 통신 및 브라우저 다운로드)
+  const routeInfo = evaluatePdfExecutionRoute(mode, files);
+  const isBlockedByOffline = !isOnline && routeInfo.route === 'server-required';
+
+  // 작업 실행 핸들러 (비암호화 ≤20MB 로컬 pdf-lib 처리 + 초과/암호화 시 서버 위임)
   const handleExecute = useCallback(async () => {
     setAlert(null);
 
-    if (!isOnline) {
+    if (isBlockedByOffline) {
       setAlert({
         type: 'error',
         message:
@@ -380,44 +402,90 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
 
     setIsProcessing(true);
 
-    try {
-      let downloadResult: { blob: Blob; filename: string };
-      let taskDetail = '';
-
+    const executeViaServer = async (): Promise<{
+      result: { blob: Blob; filename: string };
+      detail: string;
+    }> => {
       switch (mode) {
         case 'merge': {
           const rawFiles = files.map((f) => f.file);
           const passwords = files.map((f) => f.password || '');
-          downloadResult = await mergePdf(rawFiles, passwords);
-          taskDetail = t('pdfTools.alerts.taskDetailMerge', {
-            count: files.length,
-          });
-          break;
+          return {
+            result: await mergePdf(rawFiles, passwords),
+            detail: t('pdfTools.alerts.taskDetailMerge', {
+              count: files.length,
+            }),
+          };
         }
-        case 'split-range': {
-          downloadResult = await splitPdfRange(
-            files[0].file,
-            splitRangeInput.trim(),
-            files[0].password,
-          );
-          taskDetail = t('pdfTools.alerts.taskDetailSplitRange', {
-            range: splitRangeInput,
-          });
-          break;
+        case 'split-range':
+          return {
+            result: await splitPdfRange(
+              files[0].file,
+              splitRangeInput.trim(),
+              files[0].password,
+            ),
+            detail: t('pdfTools.alerts.taskDetailSplitRange', {
+              range: splitRangeInput,
+            }),
+          };
+        case 'split-all':
+          return {
+            result: await splitPdfAll(files[0].file, files[0].password),
+            detail: t('pdfTools.alerts.taskDetailSplitAll'),
+          };
+        case 'unlock':
+          return {
+            result: await unlockPdf(files[0].file, effectiveUnlockPassword),
+            detail: t('pdfTools.alerts.taskDetailUnlock'),
+          };
+      }
+    };
+
+    try {
+      let downloadResult: { blob: Blob; filename: string };
+      let taskDetail = '';
+
+      if (routeInfo.route === 'local' && mode !== 'unlock') {
+        try {
+          switch (mode) {
+            case 'merge':
+              downloadResult = await mergePdfLocally(files.map((f) => f.file));
+              taskDetail = t('pdfTools.alerts.taskDetailMerge', {
+                count: files.length,
+              });
+              break;
+            case 'split-range':
+              downloadResult = await splitPdfRangeLocally(
+                files[0].file,
+                splitRangeInput.trim(),
+              );
+              taskDetail = t('pdfTools.alerts.taskDetailSplitRange', {
+                range: splitRangeInput,
+              });
+              break;
+            case 'split-all':
+              downloadResult = await splitPdfAllLocally(files[0].file);
+              taskDetail = t('pdfTools.alerts.taskDetailSplitAll');
+              break;
+          }
+        } catch (localErr) {
+          if (localErr instanceof LocalPdfUnsupportedError) {
+            if (!isOnline) {
+              throw new Error(
+                '브라우저 로컬 엔진에서 지원하지 않는 PDF 구조입니다. 서버 위임(qpdf) 처리를 위해 네트워크 연결 후 다시 시도해 주세요.',
+              );
+            }
+            const serverOutcome = await executeViaServer();
+            downloadResult = serverOutcome.result;
+            taskDetail = serverOutcome.detail;
+          } else {
+            throw localErr;
+          }
         }
-        case 'split-all': {
-          downloadResult = await splitPdfAll(files[0].file, files[0].password);
-          taskDetail = t('pdfTools.alerts.taskDetailSplitAll');
-          break;
-        }
-        case 'unlock': {
-          downloadResult = await unlockPdf(
-            files[0].file,
-            effectiveUnlockPassword,
-          );
-          taskDetail = t('pdfTools.alerts.taskDetailUnlock');
-          break;
-        }
+      } else {
+        const serverOutcome = await executeViaServer();
+        downloadResult = serverOutcome.result;
+        taskDetail = serverOutcome.detail;
       }
 
       // 2. 출력 파일명 확장자 정규화 및 브라우저 자동 다운로드 트리거
@@ -465,7 +533,18 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
     } finally {
       setIsProcessing(false);
     }
-  }, [files, isGuest, mode, outputFilename, splitRangeInput, unlockPassword, isOnline, t]);
+  }, [
+    files,
+    isBlockedByOffline,
+    isGuest,
+    isOnline,
+    mode,
+    outputFilename,
+    routeInfo.route,
+    splitRangeInput,
+    t,
+    unlockPassword,
+  ]);
 
   const outputExtension = mode === 'split-all' ? '.zip' : '.pdf';
   const totalFileBytes = files.reduce((acc, f) => acc + f.size, 0);
@@ -602,7 +681,7 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
               variant="primary"
               size="md"
               isLoading={isProcessing}
-              disabled={!canExecuteFromPanel || isProcessing || !isOnline}
+              disabled={!canExecuteFromPanel || isProcessing || isBlockedByOffline}
               onClick={() => void handleExecute()}
             >
               {panelPrimaryLabel}

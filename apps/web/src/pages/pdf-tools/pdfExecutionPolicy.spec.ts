@@ -23,20 +23,20 @@ function createMockPdfItem(
 }
 
 describe('pdfExecutionPolicy (ADR-0009)', () => {
-  it('빈 파일 목록의 일반 모드는 표준 PDF(20MB 이하) 경로를 반환한다', () => {
+  it('빈 파일 목록의 일반 모드는 브라우저 로컬(≤20MB) 경로를 반환한다', () => {
     const info = evaluatePdfExecutionRoute('merge', []);
-    expect(info.route).toBe('standard');
-    expect(info.badgeLabel).toBe('표준 PDF (20MB 이하)');
+    expect(info.route).toBe('local');
+    expect(info.badgeLabel).toBe('브라우저 로컬 (≤20MB)');
     expect(info.badgeTone).toBe('success');
   });
 
-  it('정확히 20MB 이하의 비암호화 파일은 standard 경로를 유지하고 1B라도 초과하면 server-required로 전환한다', () => {
+  it('정확히 20MB 이하의 비암호화 파일은 local 경로를 유지하고 1B라도 초과하면 server-required로 전환한다', () => {
     const exactLimit = evaluatePdfExecutionRoute('merge', [
       createMockPdfItem({ id: 'a', size: 10 * 1024 * 1024 }),
       createMockPdfItem({ id: 'b', size: 10 * 1024 * 1024 }),
     ]);
-    expect(exactLimit.route).toBe('standard');
-    expect(exactLimit.badgeLabel).toBe('표준 PDF (20MB 이하)');
+    expect(exactLimit.route).toBe('local');
+    expect(exactLimit.badgeLabel).toBe('브라우저 로컬 (≤20MB)');
 
     const overLimit = evaluatePdfExecutionRoute('merge', [
       createMockPdfItem({ id: 'a', size: PDF_LOCAL_TOTAL_LIMIT_BYTES + 1 }),

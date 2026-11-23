@@ -12,7 +12,7 @@ export class LocalPdfCorruptedError extends Error {
   }
 }
 
-async function readBlobAsUint8Array(file: Blob): Promise<Uint8Array> {
+export async function readBlobAsUint8Array(file: Blob): Promise<Uint8Array> {
   if (typeof file.arrayBuffer === 'function') {
     return new Uint8Array(await file.arrayBuffer());
   }

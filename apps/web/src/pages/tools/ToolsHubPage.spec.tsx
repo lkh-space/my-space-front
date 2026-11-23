@@ -66,7 +66,7 @@ describe('ToolsHubPage (SCR-050)', () => {
     renderHub('/tools');
 
     expect(screen.getAllByText('오프라인 보장')).toHaveLength(9);
-    expect(screen.getAllByText('첫 방문 후 오프라인')).toHaveLength(6);
-    expect(screen.getAllByText('온라인 필요')).toHaveLength(3);
+    expect(screen.getAllByText('첫 방문 후 오프라인')).toHaveLength(8);
+    expect(screen.getAllByText('온라인 필요')).toHaveLength(1);
   });
 });
