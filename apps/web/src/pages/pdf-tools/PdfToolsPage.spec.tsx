@@ -827,6 +827,95 @@ describe('PdfToolsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 다운로드' }));
     expect(downloadSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('백엔드 v2 ERR_PDF_* 에러 코드(ERR_PDF_WRONG_PASSWORD, ERR_PDF_PASSWORD_REQUIRED, ERR_PDF_INVALID_RANGE, ERR_PDF_TIMEOUT)를 안내 메시지로 변환해야 한다', async () => {
+    vi.spyOn(pdfEntity, 'unlockPdf')
+      .mockRejectedValueOnce(
+        new api.ApiError({
+          status: 422,
+          code: 'ERR_PDF_WRONG_PASSWORD',
+          detail: 'wrong password',
+        }),
+      )
+      .mockRejectedValueOnce(
+        new api.ApiError({
+          status: 400,
+          code: 'ERR_PDF_PASSWORD_REQUIRED',
+          detail: 'password required',
+        }),
+      )
+      .mockRejectedValueOnce(
+        new api.ApiError({
+          status: 504,
+          code: 'ERR_PDF_TIMEOUT',
+          detail: 'PDF 처리 시간 초과',
+        }),
+      );
+
+    const { container } = render(<PdfToolsPage initialMode="unlock" />);
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const realFile = await createRealPdfFile('locked.pdf', [300]);
+    fireEvent.change(fileInput, { target: { files: [realFile] } });
+
+    const passwordInput = await screen.findByLabelText(
+      /잠금 해제 비밀번호/i,
+    );
+    fireEvent.change(passwordInput, { target: { value: 'bad-pw' } });
+
+    const runBtn = screen.getByRole('button', { name: /작업 실행/i });
+
+    fireEvent.click(runBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/비밀번호가 올바르지 않습니다/),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(runBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/암호화된 PDF 파일입니다/),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(runBtn);
+    await waitFor(() => {
+      expect(screen.getByText('PDF 처리 시간 초과')).toBeTruthy();
+    });
+
+    // 범위 분할 서버 위임 시 ERR_PDF_INVALID_RANGE 매핑 확인
+    vi.spyOn(localPdfEngine, 'splitPdfRangeLocally').mockRejectedValueOnce(
+      new localPdfEngine.LocalPdfUnsupportedError('unsupported'),
+    );
+    vi.spyOn(pdfEntity, 'splitPdfRange').mockRejectedValueOnce(
+      new api.ApiError({
+        status: 400,
+        code: 'ERR_PDF_INVALID_RANGE',
+        detail: 'invalid range',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /범위 분할/ }));
+    const rangeInput = await screen.findByLabelText(/추출할 페이지 범위/i);
+    fireEvent.change(rangeInput, { target: { value: '1-2' } });
+    const splitFileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    fireEvent.change(splitFileInput, { target: { files: [realFile] } });
+    await waitFor(() => {
+      expect(screen.getByText('locked.pdf')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /작업 실행/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/유효하지 않은 페이지 범위입니다/),
+      ).toBeTruthy();
+    });
+  });
 });
 
 

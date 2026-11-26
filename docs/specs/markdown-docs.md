@@ -1,10 +1,12 @@
 ---
 status: implemented
 owner: Keunhyeok Lim
-last-updated: 2026-10-17
+last-updated: 2026-11-26
 ---
 
 # 마크다운 문서 스튜디오 및 지식 저장소 사양서 (Markdown Docs Specification)
+
+> **v1 API 기록.** 노트 첨부는 `POST /api/v1/assets`에 multipart 필드 `file`을 보낸다. v2 구현에는 [프런트 연동 명세 3절](../../backend-v2-integration.md)과 [OpenAPI 원본](../../../my-space-docs/backend/openapi.yaml)을 사용한다.
 
 ## 1. 개요 (Summary)
 
@@ -134,7 +136,9 @@ apps/web/src/
 
 ---
 
-## 7. 백엔드 API 연동 규격 (`MARKDOWN_API_SPEC.md` 준수)
+## 7. v1 백엔드 API 연동 기록
+
+> **v1 API 기록.** 노트 첨부는 `POST /api/v1/assets`에 multipart 필드 `file`을 보낸다. v2 구현에는 [프런트 연동 명세 3절](../../backend-v2-integration.md)과 [OpenAPI 원본](../../../my-space-docs/backend/openapi.yaml)을 사용한다.
 
 * **Base URL**: `/api/v1/markdown` (Vite 프록시를 통해 로컬에서 `https://api.homelab.local/api/v1/markdown`으로 중계)
 * **로컬 개발 인증**: 백엔드 `IS_LOCAL=true` 설정에 의해 인증 헤더 생략 시 `dev-admin`으로 자동 처리됨

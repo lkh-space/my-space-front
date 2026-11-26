@@ -1,10 +1,12 @@
 ---
 status: implemented
 owner: Keunhyeok Lim
-last-updated: 2026-09-26
+last-updated: 2026-11-26
 ---
 
 # PDF 유틸리티 화면 및 인터랙션 사양서 (PDF Tools Specification)
+
+> **v1 API 기록.** 범위 분할은 `POST /api/v1/tools/pdf/split`이며 multipart 필드는 `files`와 `range`다. v2 구현에는 [프런트 연동 명세 7절](../../backend-v2-integration.md)과 [OpenAPI 원본](../../../my-space-docs/backend/openapi.yaml)을 사용한다.
 
 ## 1. 개요 (Summary)
 
@@ -125,7 +127,9 @@ export interface PdfToolsState {
 
 ---
 
-## 6. 백엔드 API 연동 규격 (API Integration)
+## 6. v1 백엔드 API 연동 기록
+
+> **v1 API 기록.** 범위 분할은 `POST /api/v1/tools/pdf/split`이며 multipart 필드는 `files`와 `range`다. v2 구현에는 [프런트 연동 명세 7절](../../backend-v2-integration.md)과 [OpenAPI 원본](../../../my-space-docs/backend/openapi.yaml)을 사용한다.
 
 > 연동 백엔드: `my-space-backend` (`docs/specs/pdf-tools.md` 계약 준수)  
 > 모든 요청은 상대 경로 `/api/v1/pdf/*`로 호출 (Vite 프록시 처리, `ADR-0001` 참조).

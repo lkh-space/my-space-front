@@ -69,8 +69,10 @@ function getDomainErrorMessage(err: unknown, t: TFunction): string {
 
   if (err instanceof ApiError) {
     switch (err.code) {
+      case 'ERR_PDF_WRONG_PASSWORD':
       case 'PDF_INVALID_PASSWORD':
         return t('pdfTools.alerts.errors.invalidPassword');
+      case 'ERR_PDF_PASSWORD_REQUIRED':
       case 'PDF_PASSWORD_REQUIRED':
         return t('pdfTools.alerts.errors.passwordRequired');
       case 'PDF_NOT_PASSWORD_PROTECTED':
@@ -79,13 +81,23 @@ function getDomainErrorMessage(err: unknown, t: TFunction): string {
         return t('pdfTools.alerts.errors.minFileCountNotMet');
       case 'PDF_MAX_FILE_COUNT_EXCEEDED':
         return t('pdfTools.alerts.errors.maxFileCountExceeded');
+      case 'ERR_PDF_INVALID_RANGE':
       case 'PDF_INVALID_PAGE_RANGE':
         return t('pdfTools.alerts.errors.invalidPageRange');
+      case 'ERR_PDF_LIMIT_EXCEEDED':
       case 'PDF_FILE_SIZE_EXCEEDED':
-        return t('pdfTools.alerts.errors.fileSizeExceeded');
+        return err.message || t('pdfTools.alerts.errors.fileSizeExceeded');
+      case 'ERR_PDF_INVALID_FILE':
       case 'PDF_FILE_CORRUPTED':
       case 'PDF_CORRUPTED_FILE':
         return t('pdfTools.alerts.errors.corruptedFile');
+      case 'ERR_PDF_UNSUPPORTED':
+        return err.message || '서버 엔진에서 지원하지 않는 PDF 형식입니다.';
+      case 'ERR_PDF_TIMEOUT':
+        return (
+          err.message ||
+          'PDF 처리 시간이 초과되었습니다. 파일 크기나 범위를 줄여 다시 시도해 주세요.'
+        );
       default:
         return err.message || t('pdfTools.alerts.errors.defaultError');
     }
@@ -157,7 +169,8 @@ export const PdfToolsPage: React.FC<PdfToolsPageProps> = ({
         if (
           err instanceof LocalPdfCorruptedError ||
           (err instanceof ApiError &&
-            (err.code === 'PDF_FILE_CORRUPTED' ||
+            (err.code === 'ERR_PDF_INVALID_FILE' ||
+              err.code === 'PDF_FILE_CORRUPTED' ||
               err.code === 'PDF_CORRUPTED_FILE'))
         ) {
           // 손상된 파일인 경우 목록에서 제거하고 에러 알림

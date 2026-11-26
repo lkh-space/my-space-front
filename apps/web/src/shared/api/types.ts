@@ -27,30 +27,23 @@ export interface ApiErrorResponse {
 }
 
 /**
- * PDF 메타데이터 인터페이스
+ * PDF 검사 개별 파일 결과 항목 (POST /api/v1/tools/pdf/inspect)
  */
-export interface PdfMetadata {
-  title?: string;
-  author?: string;
-  creator?: string;
-  producer?: string;
-  creationDate?: string;
-  modificationDate?: string;
+export interface PdfInspectionItem {
+  index: number;
+  name: string;
+  pageCount: number | null;
+  encrypted: boolean;
 }
 
 /**
- * PDF 검사 결과 응답 인터페이스 (POST /api/v1/pdf/inspect)
+ * PDF 검사 결과 응답 인터페이스 (POST /api/v1/tools/pdf/inspect)
  */
 export interface InspectPdfResponse {
-  /** 암호화 보호 여부 */
-  isEncrypted: boolean;
-  /** 제공된 비밀번호 일치 여부 (암호화되지 않은 파일은 undefined) */
-  isPasswordValid?: boolean;
-  /** 문서 총 페이지 수 (복호화 성공 시 또는 일반 파일일 때 반환) */
-  pageCount?: number;
-  /** 문서 메타데이터 (복호화 성공 시 또는 일반 파일일 때 반환) */
-  metadata?: PdfMetadata;
+  items: PdfInspectionItem[];
 }
+
+export type PdfInspectionResponse = InspectPdfResponse;
 
 /**
  * 바이너리 다운로드 결과 객체
