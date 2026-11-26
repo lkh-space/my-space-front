@@ -1,203 +1,201 @@
 export type AiEngineState = 'IDLE' | 'LISTENING' | 'THINKING' | 'SPEAKING';
 
-export interface AudioSettings {
-  isMicMuted: boolean;
-  speechSpeed: number; // e.g. 1.0, 1.25, 1.5
-  selectedVoice: string; // e.g. 'JARVIS British AI'
-  volumeDb: number; // e.g. -14.2
-  pitchHz: number; // e.g. 118
-  synthBufferMs: number; // e.g. 384
-}
+export type AiChatMode = 'CHAT' | 'VOICE' | 'RAG';
 
-export interface BenchmarkMetrics {
-  workerName: string; // e.g. 'local-storage-worker'
-  opfsStream: string; // e.g. '~1.8ms lat / 0 locks'
-  remoteSse: string; // e.g. '~8.4ms lat / 3 retries'
-}
+export type AiStreamStatus =
+  | 'GENERATING'
+  | 'STREAMING'
+  | 'COMPLETED'
+  | 'INTERRUPTED'
+  | 'FAILED';
 
-export type BenchmarkDelta = BenchmarkMetrics;
+export type AiChatRole = 'USER' | 'ASSISTANT' | 'SYSTEM';
 
-export interface ReferencedContext {
+export interface ChatSessionDto {
   id: string;
   title: string;
-  filename: string;
-  type?: 'doc' | 'architecture' | 'code';
+  mode: AiChatMode;
+  updatedAt: string;
 }
 
-export interface SpokenTranscriptMessage {
+export interface OffsetMetaDto {
+  currentPage: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface ChatSessionsResponseDto {
+  items: ChatSessionDto[];
+  meta: OffsetMetaDto;
+}
+
+export interface ChatMessageDto {
   id: string;
-  role: 'user' | 'assistant';
+  requestId: string;
+  role: AiChatRole;
   content: string;
-  audioDuration?: string; // e.g. '0:38'
-  currentTime?: string; // e.g. '0:14'
-  timestamp: string; // e.g. '10:42 AM'
-  isTtsVerified?: boolean;
-  benchmarkDelta?: BenchmarkMetrics;
-  contexts?: ReferencedContext[];
-  audioUrl?: string;
-  latencyMs?: number; // Time To First Token (첫 응답 수신까지 소요 시간, ms)
-  totalDurationMs?: number; // 전체 응답 스트리밍 완료까지 소요 시간 (ms)
+  streamStatus: AiStreamStatus;
+  createdAt: string;
+}
+
+export interface CursorMetaDto {
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ChatMessagesResponseDto {
+  items: ChatMessageDto[];
+  meta: CursorMetaDto;
 }
 
 export interface NeuralStreamSession {
   id: string;
   title: string;
-  status: 'LIVE' | 'idle' | 'saved';
-  createdAt: string;
+  mode?: AiChatMode;
+  createdAt?: string;
   updatedAt: string;
+  status: 'LIVE' | 'ARCHIVED';
+  previewText?: string;
 }
 
-export interface CreateNeuralSessionDto {
+export interface DocumentContext {
+  id: string;
+  filename: string;
+  type?: string;
+  documentId?: string;
   title?: string;
+  snippet?: string;
+  revision?: number;
+  relevanceScore?: number;
 }
 
-export interface VoiceSettings {
-  selectedVoice?: 'JARVIS British AI' | 'JARVIS Fast Neural' | 'JARVIS Deep Resonant' | string;
-  speechSpeed?: number;
-  enableTelemetry?: boolean;
+export interface BenchmarkMetrics {
+  workerName?: string;
+  opfsStream?: string;
+  remoteSse?: string;
+  firstTokenMs?: number;
+  totalTokens?: number;
+  modelName?: string;
+  ragLatencyMs?: number;
+}
+
+export interface SpokenTranscriptMessage {
+  id: string;
+  requestId?: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: string;
+  streamStatus?: AiStreamStatus;
+  traceId?: string;
+  latencyMs?: number;
+  totalDurationMs?: number;
+  audioUrl?: string;
+  audioDuration?: string;
+  currentTime?: string;
+  isStreaming?: boolean;
+  isCompleted?: boolean;
+  contexts?: DocumentContext[];
+  benchmarkDelta?: BenchmarkMetrics;
+  benchmark?: BenchmarkMetrics;
+}
+
+export interface AudioSettings {
+  isMicMuted: boolean;
+  speechSpeed: number;
+  selectedVoice: string;
+  volumeDb: number;
+  pitchHz: number;
+  synthBufferMs: number;
+}
+
+export interface AiSseStartEvent {
+  requestId: string;
+  sessionId: string;
+  messageId: string;
+}
+
+export interface AiSseTranscriptEvent {
+  text: string;
+}
+
+export interface AiSseTokenEvent {
+  token: string;
+}
+
+export interface AiSseAudioEvent {
+  chunk: string;
+  mimeType: string;
+}
+
+export interface AiSseDoneEvent {
+  messageId: string;
+  totalTokens?: number;
+}
+
+export interface AiSseInterruptEvent {
+  requestId: string;
+  reason?: string;
+}
+
+export interface AiSseErrorEvent {
+  code: string;
+  detail: string;
+  requestId?: string;
+  traceId?: string;
 }
 
 export interface StreamEventHandlers {
-  onTranscription?: (text: string) => void;
-  onBenchmark?: (benchmark: BenchmarkMetrics) => void;
-  onContextRef?: (contexts: ReferencedContext[]) => void;
-  onToken?: (delta: string) => void;
-  onAudioComplete?: (audio: { audioUrl: string; duration: string }) => void;
-  onDone?: (info: { finished: boolean; tokensUsed: number; contextLimit?: number; interrupted?: boolean }) => void;
-  onError?: (errorMsg: string) => void;
+  onStart?: (event: AiSseStartEvent) => void;
+  onTranscript?: (event: AiSseTranscriptEvent) => void;
+  onToken?: (event: AiSseTokenEvent) => void;
+  onAudio?: (event: AiSseAudioEvent) => void;
+  onDone?: (event: AiSseDoneEvent) => void;
+  onInterrupt?: (event: AiSseInterruptEvent) => void;
+  onError?: (error: AiSseErrorEvent) => void;
+  onUnexpectedEof?: () => void;
 }
 
-export interface SendVoiceStreamParams {
-  sessionId: string;
-  textQuery?: string;
-  audioBlob?: Blob;
-  enableTools?: boolean;
-  voiceSettings?: VoiceSettings;
-  handlers: StreamEventHandlers;
+export interface TextChatStreamParams {
+  requestId: string;
+  sessionId: string | null;
+  text: string;
+  useRag?: boolean;
   signal?: AbortSignal;
+  handlers: StreamEventHandlers;
 }
 
-export interface SendVoiceQueryOptions {
-  sessionId?: string;
-  text?: string;
-  audioBlob?: Blob;
+export interface VoiceChatStreamParams {
+  requestId: string;
+  sessionId?: string | null;
+  audioBlob: Blob;
+  useRag?: boolean;
+  signal?: AbortSignal;
+  handlers: StreamEventHandlers;
 }
 
-export interface InterruptQueryDto {
-  sessionId: string;
+export interface InterruptResultDto {
+  requestId: string;
+  status: 'COMPLETED' | 'INTERRUPTED' | 'FAILED';
 }
 
-export interface InterruptResponseDto {
-  status: string;
-  interrupted: boolean;
+export interface SaveMessageToMarkdownInput {
+  title: string;
+  folderId?: string | null;
 }
 
-export interface AiSearchQueryDto {
-  query: string;
-  limit?: number;
-  folderId?: string;
-  tags?: string[];
+export interface SaveMessageToMarkdownResultDto {
+  documentId: string;
+  version: number;
 }
 
-export interface AiSearchResultItem {
+export interface AiSearchHitItem {
   documentId: string;
   title: string;
-  heading?: string;
-  content: string;
-  score: number;
-  tags?: string[];
+  snippet: string;
+  revision: number;
 }
 
 export interface AiSearchResponseDto {
-  results: AiSearchResultItem[];
-  total: number;
+  items: AiSearchHitItem[];
 }
-
-// ============================================================================
-// WebSocket Realtime Voice / STT Protocol Types (ADR-0005)
-// ============================================================================
-
-export type WsClientMessageType =
-  | 'session_init'
-  | 'audio_chunk'
-  | 'audio_end'
-  | 'text_query'
-  | 'interrupt';
-
-export interface WsSessionInitMessage {
-  type: 'session_init';
-  sessionId: string;
-  voiceSettings?: VoiceSettings;
-}
-
-export interface WsAudioEndMessage {
-  type: 'audio_end';
-  transcribedText?: string;
-}
-
-export interface WsTextQueryMessage {
-  type: 'text_query';
-  text: string;
-}
-
-export interface WsInterruptMessage {
-  type: 'interrupt';
-}
-
-export type WsClientMessage =
-  | WsSessionInitMessage
-  | WsAudioEndMessage
-  | WsTextQueryMessage
-  | WsInterruptMessage;
-
-export type WsServerMessageType =
-  | 'session_ready'
-  | 'interim_transcription'
-  | 'final_transcription'
-  | 'token'
-  | 'benchmark'
-  | 'context_ref'
-  | 'audio_chunk'
-  | 'done'
-  | 'error';
-
-export interface WsTranscriptionEvent {
-  type: 'interim_transcription' | 'final_transcription';
-  text: string;
-  isFinal?: boolean;
-}
-
-export interface WsTokenEvent {
-  type: 'token';
-  delta: string;
-}
-
-export interface WsBenchmarkEvent extends BenchmarkMetrics {
-  type: 'benchmark';
-}
-
-export interface WsContextRefEvent {
-  type: 'context_ref';
-  contexts: ReferencedContext[];
-}
-
-export interface WsDoneEvent {
-  type: 'done';
-  finished: boolean;
-  tokensUsed?: number;
-}
-
-export interface WsErrorEvent {
-  type: 'error';
-  error: string;
-}
-
-export type WsServerMessage =
-  | { type: 'session_ready' }
-  | WsTranscriptionEvent
-  | WsTokenEvent
-  | WsBenchmarkEvent
-  | WsContextRefEvent
-  | WsDoneEvent
-  | WsErrorEvent;
-

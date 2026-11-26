@@ -1,241 +1,314 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../shared/api/types';
 import {
-  fetchNeuralSessions,
-  createNeuralSession,
-  streamJarvisVoice,
-  interruptSpeech,
+  fetchAiSessionMessages,
+  fetchAiSessions,
+  interruptAiRequest,
+  MAX_VOICE_AUDIO_BYTES,
+  saveAiMessageToMarkdown,
   searchAiDocuments,
+  streamAiChat,
+  streamAiVoice,
 } from './aiClient';
 
-function createMockSseResponse(chunks: string[], status = 200) {
+function createSseResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
-  let index = 0;
-  const stream = new ReadableStream({
-    pull(controller) {
-      if (index < chunks.length) {
-        controller.enqueue(encoder.encode(chunks[index++]));
-      } else {
-        controller.close();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
       }
+      controller.close();
     },
   });
 
   return new Response(stream, {
-    status,
+    status: 200,
     headers: { 'Content-Type': 'text/event-stream' },
   });
 }
 
-describe('aiClient Module', () => {
+describe('aiClient v2 API', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
   });
 
-  describe('fetchNeuralSessions', () => {
-    it('성공 시 서버 세션 목록을 반환해야 한다', async () => {
-      const mockSessions = [
-        {
-          id: 'session-1',
-          title: 'Test Session',
-          status: 'LIVE' as const,
-          createdAt: '2026-10-11T00:00:00Z',
-          updatedAt: '2026-10-11T00:00:00Z',
-        },
-      ];
-
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-        new Response(JSON.stringify(mockSessions), { status: 200 })
-      );
-
-      const result = await fetchNeuralSessions();
-      expect(result).toEqual(mockSessions);
-    });
-
-    it('네트워크 실패 시 빈 세션 배열로 폴백해야 한다', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network error'));
-
-      const result = await fetchNeuralSessions();
-      expect(result).toEqual([]);
-    });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  describe('createNeuralSession', () => {
-    it('성공 시 생성된 세션 객체를 반환해야 한다', async () => {
-      const created = {
-        id: 'session-new-123',
-        title: 'Custom Title',
-        status: 'LIVE' as const,
-        createdAt: '2026-10-11T01:00:00Z',
-        updatedAt: '2026-10-11T01:00:00Z',
-      };
-
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-        new Response(JSON.stringify(created), { status: 201 })
-      );
-
-      const result = await createNeuralSession('Custom Title');
-      expect(result).toEqual(created);
-    });
-
-    it('서버 실패 시 로컬 임시 세션 객체로 폴백해야 한다', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('500 Internal Error'));
-
-      const result = await createNeuralSession('Fallback Title');
-      expect(result.id).toMatch(/^session-jarvis-/);
-      expect(result.title).toBe('Fallback Title');
-    });
-  });
-
-  describe('streamJarvisVoice', () => {
-    it('텍스트 쿼리 요청 시 application/json으로 전송하고 SSE 이벤트를 올바르게 디코딩해야 한다', async () => {
-      const sseChunks = [
-        'event: transcription\ndata: {"text":"전사 완료"}\n\n',
-        'event: benchmark\ndata: {"workerName":"local-worker","opfsStream":"1ms","remoteSse":"5ms"}\n\n',
-        'event: context_ref\ndata: {"contexts":[{"id":"c1","title":"doc.md","filename":"doc.md","type":"doc"}]}\n\n',
-        'event: token\ndata: {"delta":"헬로 "}\n\n',
-        'event: token\ndata: {"delta":"월드"}\n\n',
-        'event: audio_complete\ndata: {"audioUrl":"/api/v1/ai/audio/test.wav","duration":"0:10"}\n\n',
-        'event: done\ndata: {"finished":true,"tokensUsed":50}\n\n',
-      ];
-
-      let requestedBody: BodyInit | null | undefined;
-      let requestedHeaders: HeadersInit | undefined;
-
-      vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async (_url, init) => {
-        requestedBody = init?.body;
-        requestedHeaders = init?.headers;
-        return createMockSseResponse(sseChunks);
-      });
-
-      const onTranscription = vi.fn();
-      const onBenchmark = vi.fn();
-      const onContextRef = vi.fn();
-      const onToken = vi.fn();
-      const onAudioComplete = vi.fn();
-      const onDone = vi.fn();
-
-      await streamJarvisVoice({
-        sessionId: 'session-123',
-        textQuery: '안녕하세요',
-        handlers: {
-          onTranscription,
-          onBenchmark,
-          onContextRef,
-          onToken,
-          onAudioComplete,
-          onDone,
-        },
-      });
-
-      expect((requestedHeaders as Record<string, string>)['Content-Type']).toBe('application/json');
-      expect(JSON.parse(requestedBody as string)).toMatchObject({
-        sessionId: 'session-123',
-        textQuery: '안녕하세요',
-        enableTools: true,
-      });
-
-      expect(onTranscription).toHaveBeenCalledWith('전사 완료');
-      expect(onBenchmark).toHaveBeenCalledWith({
-        workerName: 'local-worker',
-        opfsStream: '1ms',
-        remoteSse: '5ms',
-      });
-      expect(onContextRef).toHaveBeenCalledWith([
-        { id: 'c1', title: 'doc.md', filename: 'doc.md', type: 'doc' },
-      ]);
-      expect(onToken).toHaveBeenCalledTimes(2);
-      expect(onToken).toHaveBeenNthCalledWith(1, '헬로 ');
-      expect(onToken).toHaveBeenNthCalledWith(2, '월드');
-      expect(onAudioComplete).toHaveBeenCalledWith({
-        audioUrl: '/api/v1/ai/audio/test.wav',
-        duration: '0:10',
-      });
-      expect(onDone).toHaveBeenCalledWith({
-        finished: true,
-        tokensUsed: 50,
-      });
-    });
-
-    it('오디오 Blob 전달 시 multipart/form-data로 전송해야 한다', async () => {
-      let requestedBody: BodyInit | null | undefined;
-      vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async (_url, init) => {
-        requestedBody = init?.body;
-        return createMockSseResponse(['event: done\ndata: {"finished":true}\n\n']);
-      });
-
-      const fakeBlob = new Blob(['dummy audio content'], { type: 'audio/webm' });
-      const onDone = vi.fn();
-
-      await streamJarvisVoice({
-        sessionId: 'session-audio',
-        audioBlob: fakeBlob,
-        textQuery: '선택적 텍스트',
-        handlers: { onDone },
-      });
-
-      expect(requestedBody).toBeInstanceOf(FormData);
-      expect((requestedBody as FormData).get('sessionId')).toBe('session-audio');
-      expect((requestedBody as FormData).get('audio')).toBeInstanceOf(Blob);
-      expect((requestedBody as FormData).get('textQuery')).toBe('선택적 텍스트');
-      expect(onDone).toHaveBeenCalled();
-    });
-
-    it('HTTP 에러 발생 시 onError 핸들러를 호출하고 예외를 던져야 한다', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-        new Response('Internal Server Error', { status: 500, statusText: 'Server Error' })
-      );
-
-      const onError = vi.fn();
-      await expect(
-        streamJarvisVoice({
-          sessionId: 'session-err',
-          textQuery: '에러 테스트',
-          handlers: { onError },
-        })
-      ).rejects.toThrow();
-
-      expect(onError).toHaveBeenCalled();
-    });
-  });
-
-  describe('interruptSpeech', () => {
-    it('중단 성공 시 true를 반환해야 한다', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-        new Response(JSON.stringify({ status: 'ok', interrupted: true }), { status: 200 })
-      );
-
-      const result = await interruptSpeech('session-123');
-      expect(result).toBe(true);
-    });
-
-    it('요청 실패 시 false를 반환해야 한다', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network error'));
-
-      const result = await interruptSpeech('session-123');
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('searchAiDocuments', () => {
-    it('Qdrant 검색 결과를 반환해야 한다', async () => {
-      const mockResult = {
-        results: [
-          {
-            documentId: 'doc-1',
-            title: '테스트 문서',
-            content: '검색된 내용',
-            score: 0.95,
+  it('fetchAiSessions는 offset 페이지네이션 파라미터로 세션 목록을 조회한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: 'sess-1',
+              title: '첫 번째 세션',
+              mode: 'CHAT',
+              updatedAt: '2026-11-26T10:00:00Z',
+            },
+          ],
+          meta: {
+            currentPage: 2,
+            limit: 10,
+            totalCount: 15,
+            totalPages: 2,
           },
-        ],
-        total: 1,
-      };
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
 
-      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-        new Response(JSON.stringify(mockResult), { status: 200 })
+    const result = await fetchAiSessions(2, 10);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/ai/sessions?page=2&limit=10',
+      expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.meta.totalPages).toBe(2);
+  });
+
+  it('fetchAiSessionMessages는 커서와 limit으로 메시지 이력을 조회한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: 'msg-1',
+              requestId: 'req-1',
+              role: 'ASSISTANT',
+              content: '이전 답변',
+              streamStatus: 'COMPLETED',
+              createdAt: '2026-11-26T10:01:00Z',
+            },
+          ],
+          meta: { nextCursor: 'cur-2', hasMore: true },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const result = await fetchAiSessionMessages('sess-1', 'cur-1', 25);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/ai/sessions/sess-1/messages?limit=25&cursor=cur-1',
+      expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
+    );
+    expect(result.meta).toEqual({ nextCursor: 'cur-2', hasMore: true });
+  });
+
+  it('streamAiChat은 청크로 쪼개진 SSE 7종 이벤트를 순서대로 파싱한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      createSseResponse([
+        'event: start\ndata: {"requestId":"req-1","sessionId":"sess-1","messageId":"msg-1"}\n\n',
+        'event: token\ndata: {"token":"안녕"}\r\n\r\nevent: tok',
+        'en\ndata: {"token":"하세요"}\n\n',
+        'event: audio\ndata: {"chunk":"AQID","mimeType":"audio/mpeg"}\n\n',
+        'event: done\ndata: {"messageId":"msg-1","totalTokens":2}\n\n',
+      ]),
+    );
+
+    const onStart = vi.fn();
+    const onToken = vi.fn();
+    const onAudio = vi.fn();
+    const onDone = vi.fn();
+    const onUnexpectedEof = vi.fn();
+
+    await streamAiChat({
+      requestId: 'req-1',
+      sessionId: null,
+      text: '안녕',
+      useRag: true,
+      handlers: { onStart, onToken, onAudio, onDone, onUnexpectedEof },
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/chat');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      requestId: 'req-1',
+      sessionId: null,
+      text: '안녕',
+      useRag: true,
+    });
+    expect(onStart).toHaveBeenCalledWith({
+      requestId: 'req-1',
+      sessionId: 'sess-1',
+      messageId: 'msg-1',
+    });
+    expect(onToken).toHaveBeenNthCalledWith(1, { token: '안녕' });
+    expect(onToken).toHaveBeenNthCalledWith(2, { token: '하세요' });
+    expect(onAudio).toHaveBeenCalledWith({
+      chunk: 'AQID',
+      mimeType: 'audio/mpeg',
+    });
+    expect(onDone).toHaveBeenCalledWith({ messageId: 'msg-1', totalTokens: 2 });
+    expect(onUnexpectedEof).not.toHaveBeenCalled();
+  });
+
+  it('종료 이벤트 없이 EOF로 닫히면 onDone 대신 onUnexpectedEof를 호출한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      createSseResponse([
+        'event: start\ndata: {"requestId":"req-2","sessionId":"sess-2","messageId":"msg-2"}\n\n',
+        'event: token\ndata: {"token":"중간"}\n\n',
+      ]),
+    );
+
+    const onDone = vi.fn();
+    const onUnexpectedEof = vi.fn();
+
+    await streamAiChat({
+      requestId: 'req-2',
+      sessionId: 'sess-2',
+      text: '질문',
+      handlers: { onDone, onUnexpectedEof },
+    });
+
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onUnexpectedEof).toHaveBeenCalledTimes(1);
+  });
+
+  it('streamAiVoice는 20MiB 초과 음성 업로드를 사전 차단한다', async () => {
+    const oversizedBlob = new Blob([new Uint8Array(1)], { type: 'audio/webm' });
+    Object.defineProperty(oversizedBlob, 'size', {
+      value: MAX_VOICE_AUDIO_BYTES + 1,
+    });
+
+    await expect(
+      streamAiVoice({
+        requestId: 'req-3',
+        audioBlob: oversizedBlob,
+        handlers: {},
+      }),
+    ).rejects.toMatchObject({
+      code: 'ERR_AUDIO_TOO_LARGE',
+      statusCode: 413,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('streamAiVoice는 새 대화일 때 sessionId 필드를 생략하고 transcript 이벤트를 수신한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      createSseResponse([
+        'event: start\ndata: {"requestId":"req-4","sessionId":"sess-4","messageId":"msg-4"}\n\n',
+        'event: transcript\ndata: {"text":"음성 질문입니다"}\n\n',
+        'event: interrupt\ndata: {"requestId":"req-4","reason":"USER_ABORT"}\n\n',
+      ]),
+    );
+
+    const onTranscript = vi.fn();
+    const onInterrupt = vi.fn();
+    await streamAiVoice({
+      requestId: 'req-4',
+      sessionId: null,
+      audioBlob: new Blob(['voice'], { type: 'audio/webm' }),
+      useRag: false,
+      handlers: { onTranscript, onInterrupt },
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    const body = init?.body as FormData;
+    expect(body.get('requestId')).toBe('req-4');
+    expect(body.has('sessionId')).toBe(false);
+    expect(body.get('useRag')).toBe('false');
+    expect(onTranscript).toHaveBeenCalledWith({ text: '음성 질문입니다' });
+    expect(onInterrupt).toHaveBeenCalledWith({
+      requestId: 'req-4',
+      reason: 'USER_ABORT',
+    });
+  });
+
+  it('streamAiChat HTTP 오류 시 Problem JSON과 Retry-After를 ApiError로 변환한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          title: 'Too Many Requests',
+          detail: '요청이 너무 많습니다.',
+          code: 'ERR_RATE_LIMIT',
+          traceId: 'trace-429',
+        }),
+        {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/problem+json',
+            'Retry-After': '15',
+          },
+        },
+      ),
+    );
+
+    let captured: unknown;
+    try {
+      await streamAiChat({
+        requestId: 'req-err',
+        sessionId: null,
+        text: 'hello',
+        handlers: {},
+      });
+    } catch (err) {
+      captured = err;
+    }
+
+    expect(captured).toBeInstanceOf(ApiError);
+    expect(captured).toMatchObject({
+      statusCode: 429,
+      code: 'ERR_RATE_LIMIT',
+      traceId: 'trace-429',
+      retryAfterSeconds: 15,
+    });
+  });
+
+  it('interruptAiRequest, saveAiMessageToMarkdown, searchAiDocuments가 v2 계약을 준수한다', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ requestId: 'req-1', status: 'INTERRUPTED' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ documentId: 'doc-1', version: 1 }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                documentId: 'doc-1',
+                title: '노트',
+                snippet: '발췌',
+                revision: 2,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
       );
 
-      const result = await searchAiDocuments({ query: '테스트' });
-      expect(result).toEqual(mockResult);
+    const interruptRes = await interruptAiRequest('req-1');
+    expect(interruptRes.status).toBe('INTERRUPTED');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/interrupt');
+
+    const saveRes = await saveAiMessageToMarkdown(
+      'msg-1',
+      { title: 'AI 요약', folderId: null },
+      'idem-fixed-key',
+    );
+    expect(saveRes).toEqual({ documentId: 'doc-1', version: 1 });
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      '/api/v1/ai/messages/msg-1/save-to-markdown',
+    );
+    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({
+      'Idempotency-Key': 'idem-fixed-key',
     });
+
+    const ragRes = await searchAiDocuments('검색어');
+    expect(ragRes.items).toHaveLength(1);
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/ai/rag/search');
   });
 });

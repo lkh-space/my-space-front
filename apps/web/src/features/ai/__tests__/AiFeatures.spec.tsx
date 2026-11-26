@@ -194,7 +194,30 @@ describe('AI Feature Components', () => {
 
       expect(screen.getByText('Test content message')).toBeTruthy();
       fireEvent.click(screen.getByText('노트로 저장'));
-      expect(onSave).toHaveBeenCalledWith('Test content message');
+      expect(onSave).toHaveBeenCalledWith(mockMsg);
+    });
+
+    it('SpokenMessageCard는 INTERRUPTED/STREAMING 상태에서 노트로 저장 버튼을 숨긴다', () => {
+      const onSave = vi.fn();
+      const interruptedMsg: SpokenTranscriptMessage = {
+        id: 'msg-interrupted',
+        role: 'assistant',
+        content: '중단된 응답',
+        timestamp: '10:01 AM',
+        streamStatus: 'INTERRUPTED',
+      };
+
+      render(
+        <SpokenMessageCard
+          message={interruptedMsg}
+          isPlayingAudio={false}
+          onTogglePlayAudio={vi.fn()}
+          onSaveToMarkdown={onSave}
+        />
+      );
+
+      expect(screen.queryByText('노트로 저장')).toBeNull();
+      expect(screen.getByText('중단됨')).toBeTruthy();
     });
 
     it('SpokenMessageCard에 latencyMs가 있으면 응답 소요 시간 뱃지가 표출되어야 한다', () => {
@@ -263,7 +286,7 @@ describe('AI Feature Components', () => {
         {
           id: 's-2',
           title: 'Session 2',
-          status: 'idle' as const,
+          status: 'ARCHIVED' as const,
           createdAt: '',
           updatedAt: '',
         },

@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useInRouterContext, useSearchParams } from 'react-router-dom';
 import './ai-workspace-page.css';
 import { useOptionalCurrentUser } from '../../entities/auth';
-import { useAiStream } from '../../entities/ai';
-import { createDocument } from '../../entities/markdown';
+import {
+  saveAiMessageToMarkdown,
+  SpokenTranscriptMessage,
+  useAiStream,
+} from '../../entities/ai';
+import { createIdempotencyKey } from '../../shared/api/client';
 import { useGuestSandbox } from '../../entities/sandbox';
 import { Button, InlineCallout, useOptionalToast } from '../../shared/ui';
 import { addRecentTask } from '../../shared/utils/storage';
@@ -60,6 +64,12 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
     messages,
     audioSettings,
     isPlayingAudio,
+    isLoadingMessages,
+    hasMoreMessages,
+    loadOlderMessages,
+    sessionError,
+    streamNotice,
+    clearStreamNotice,
     toggleMicMute,
     setSpeechSpeed,
     setSelectedVoice,
@@ -78,7 +88,12 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
   });
 
   useEffect(() => {
-    if (!isGuest && activeSessionId && onSyncSessionQuery && !sessionIdFromUrl) {
+    if (
+      !isGuest &&
+      activeSessionId &&
+      onSyncSessionQuery &&
+      sessionIdFromUrl !== activeSessionId
+    ) {
       onSyncSessionQuery(activeSessionId);
     }
   }, [activeSessionId, isGuest, onSyncSessionQuery, sessionIdFromUrl]);
@@ -91,10 +106,10 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
     [onSyncSessionQuery, selectSession],
   );
 
-  const handleCreateNewSession = useCallback(async () => {
-    const newId = await createNewSession();
-    if (!isGuest && newId) {
-      onSyncSessionQuery?.(newId);
+  const handleCreateNewSession = useCallback(() => {
+    createNewSession();
+    if (!isGuest) {
+      onSyncSessionQuery?.('');
     }
   }, [createNewSession, isGuest, onSyncSessionQuery]);
 
@@ -178,8 +193,11 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
     toggleMicMute,
   ]);
 
+  const saveIdempotencyKeysRef = useRef<Record<string, string>>({});
+
   const handleSaveToMarkdown = useCallback(
-    async (content: string) => {
+    async (message: SpokenTranscriptMessage) => {
+      const content = message.content;
       const title = `AI 어시스턴트 노트 - ${new Date().toLocaleDateString()}`;
       if (isGuest) {
         sandboxCreateNote({
@@ -194,16 +212,36 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
         return;
       }
 
+      if (
+        message.role !== 'assistant' ||
+        message.streamStatus !== 'COMPLETED'
+      ) {
+        const invalidMsg =
+          '완료된 AI 어시스턴트 응답만 노트로 저장할 수 있습니다.';
+        toast?.showToast({
+          variant: 'danger',
+          message: invalidMsg,
+        });
+        return;
+      }
+
       const capturedGen = sessionGenRef.current;
+      const idempotencyKey =
+        saveIdempotencyKeysRef.current[message.id] ?? createIdempotencyKey();
+      saveIdempotencyKeysRef.current[message.id] = idempotencyKey;
+
       try {
         setActionFeedback(null);
-        await createDocument({
-          folderId: null,
-          title,
-          body: content,
-          tags: ['ai-assistant', 'ai-note'],
-          assetIds: [],
-        });
+        await saveAiMessageToMarkdown(
+          message.id,
+          {
+            title,
+            folderId: null,
+          },
+          idempotencyKey,
+        );
+        delete saveIdempotencyKeysRef.current[message.id];
+
         if (sessionGenRef.current !== capturedGen) return;
         addRecentTask(
           {
@@ -258,7 +296,7 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
             sessions={sessions}
             activeSessionId={activeSessionId}
             onSelectSession={handleSelectSession}
-            onNewSession={() => void handleCreateNewSession()}
+            onNewSession={handleCreateNewSession}
           />
         </aside>
 
@@ -422,6 +460,29 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
             </div>
           )}
 
+          {/* Session / Stream Diagnostics Callout */}
+          {(sessionError || streamNotice) && !isGuest && (
+            <div style={{ padding: '0 24px 12px' }}>
+              <InlineCallout
+                variant="danger"
+                title={sessionError ? '세션 조회 오류' : 'AI 스트림 안내'}
+                action={
+                  streamNotice ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearStreamNotice}
+                    >
+                      닫기
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {sessionError ?? streamNotice}
+              </InlineCallout>
+            </div>
+          )}
+
           {/* Active Streaming Indeterminate Progress Bar */}
           {isProcessing && (
             <div
@@ -441,6 +502,18 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
 
           {/* Scrollable Transcript Area */}
           <div className="transcript-scroll-area" ref={scrollAreaRef}>
+            {!isGuest && hasMoreMessages && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void loadOlderMessages()}
+                  disabled={isLoadingMessages}
+                >
+                  {isLoadingMessages ? '불러오는 중...' : '이전 대화 더 불러오기'}
+                </Button>
+              </div>
+            )}
             {messages.map((message) => (
               <SpokenMessageCard
                 key={message.id}
@@ -470,13 +543,18 @@ const AiWorkspacePageWithRouter: React.FC = () => {
 
   const handleSyncSessionQuery = useCallback(
     (sessionId: string) => {
-      if (!sessionId || searchParams.get('session') === sessionId) {
+      const current = searchParams.get('session') ?? '';
+      if (current === sessionId) {
         return;
       }
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          next.set('session', sessionId);
+          if (sessionId) {
+            next.set('session', sessionId);
+          } else {
+            next.delete('session');
+          }
           return next;
         },
         { replace: true },

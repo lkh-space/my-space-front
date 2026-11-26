@@ -1,254 +1,450 @@
 import {
-  AiSearchQueryDto,
+  createIdempotencyKey,
+  getJson,
+  parseRetryAfterHeader,
+  postJson,
+} from '../../../shared/api/client';
+import { emitHttpAuthEvent } from '../../../shared/api/authEvents';
+import { ApiError } from '../../../shared/api/types';
+import {
   AiSearchResponseDto,
-  InterruptResponseDto,
+  AiSseAudioEvent,
+  AiSseDoneEvent,
+  AiSseErrorEvent,
+  AiSseInterruptEvent,
+  AiSseStartEvent,
+  AiSseTokenEvent,
+  AiSseTranscriptEvent,
+  ChatMessageDto,
+  ChatMessagesResponseDto,
+  ChatSessionDto,
+  ChatSessionsResponseDto,
+  InterruptResultDto,
   NeuralStreamSession,
-  SendVoiceStreamParams,
+  SaveMessageToMarkdownInput,
+  SaveMessageToMarkdownResultDto,
   SpokenTranscriptMessage,
   StreamEventHandlers,
+  TextChatStreamParams,
+  VoiceChatStreamParams,
 } from '../model/types';
-import { getJson, postJson } from '../../../shared/api/client';
 
-export const INITIAL_NEURAL_SESSIONS: NeuralStreamSession[] = [];
+const AI_BASE_PATH = '/api/v1/ai';
 
-export const INITIAL_TRANSCRIPT_MESSAGES: SpokenTranscriptMessage[] = [];
+/** 백엔드 음성 업로드 제한(20 MiB) */
+export const MAX_VOICE_AUDIO_BYTES = 20 * 1024 * 1024;
 
-/**
- * 신경망 스트림 세션 목록 조회 (GET /api/v1/ai/sessions)
- */
-export async function fetchNeuralSessions(): Promise<NeuralStreamSession[]> {
-  try {
-    const data = await getJson<NeuralStreamSession[]>('/api/v1/ai/sessions');
-    return Array.isArray(data) ? data : [];
-  } catch {
-    // 오프라인 / 개발 환경 안전 폴백
-    return [];
-  }
+interface ProblemJsonShape {
+  title?: string;
+  detail?: string;
+  code?: string;
+  traceId?: string;
+  path?: string;
+  invalidParams?: Array<{ name: string; reason: string }>;
 }
 
 /**
- * 신규 신경망 세션 생성 (POST /api/v1/ai/sessions)
+ * ChatSessionDto를 UI용 NeuralStreamSession으로 변환한다.
  */
-export async function createNeuralSession(title?: string): Promise<NeuralStreamSession> {
-  try {
-    return await postJson<NeuralStreamSession>('/api/v1/ai/sessions', { title });
-  } catch {
-    // 오프라인 / 실패 시 로컬 임시 세션 폴백
-    const fallbackId = `session-jarvis-${Date.now()}`;
-    return {
-      id: fallbackId,
-      title: title || 'Neural Stream Diagnostic Session',
-      status: 'LIVE',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  }
-}
-
-function processSseBlock(block: string, handlers: StreamEventHandlers): 'done' | 'error' | 'continue' {
-  if (!block.trim()) return 'continue';
-
-  const lines = block.split('\n');
-  let eventType = '';
-  let dataStr = '';
-
-  for (const line of lines) {
-    if (line.startsWith('event: ')) {
-      eventType = line.replace('event: ', '').trim();
-    } else if (line.startsWith('data: ')) {
-      dataStr = line.replace('data: ', '').trim();
-    }
-  }
-
-  if (!dataStr) return 'continue';
-
-  try {
-    const payload = JSON.parse(dataStr);
-
-    switch (eventType) {
-      case 'transcription':
-        handlers.onTranscription?.(payload.text);
-        return 'continue';
-      case 'benchmark':
-        handlers.onBenchmark?.(payload);
-        return 'continue';
-      case 'context_ref':
-        handlers.onContextRef?.(payload.contexts || []);
-        return 'continue';
-      case 'token':
-        handlers.onToken?.(payload.delta);
-        return 'continue';
-      case 'audio_complete':
-        handlers.onAudioComplete?.(payload);
-        return 'continue';
-      case 'done':
-        handlers.onDone?.(payload);
-        return 'done';
-      case 'error':
-        handlers.onError?.(payload.error || payload.message || '알 수 없는 스트리밍 에러가 발생했습니다.');
-        return 'error';
-      default:
-        return 'continue';
-    }
-  } catch (err) {
-    console.warn('[SSE 파싱 경고]', err, dataStr);
-    return 'continue';
-  }
+export function toNeuralStreamSession(dto: ChatSessionDto): NeuralStreamSession {
+  return {
+    id: dto.id,
+    title: dto.title,
+    mode: dto.mode,
+    updatedAt: dto.updatedAt,
+    status: 'ARCHIVED',
+  };
 }
 
 /**
- * PTT 음성/텍스트 멀티모달 실시간 SSE 스트리밍 (POST /api/v1/ai/voice/stream)
+ * ChatMessageDto를 UI용 SpokenTranscriptMessage로 변환한다.
  */
-export async function streamJarvisVoice(params: SendVoiceStreamParams): Promise<void> {
-  const { sessionId, textQuery, audioBlob, voiceSettings, enableTools, handlers, signal } = params;
+export function toSpokenTranscriptMessage(
+  dto: ChatMessageDto,
+): SpokenTranscriptMessage {
+  const roleMap: Record<ChatMessageDto['role'], SpokenTranscriptMessage['role']> = {
+    USER: 'user',
+    ASSISTANT: 'assistant',
+    SYSTEM: 'system',
+  };
 
-  let body: BodyInit;
-  const headers: HeadersInit = {};
+  return {
+    id: dto.id,
+    requestId: dto.requestId,
+    role: roleMap[dto.role] ?? 'assistant',
+    content: dto.content,
+    timestamp: dto.createdAt,
+    streamStatus: dto.streamStatus,
+    isStreaming:
+      dto.streamStatus === 'GENERATING' || dto.streamStatus === 'STREAMING',
+    isCompleted: dto.streamStatus === 'COMPLETED',
+  };
+}
 
-  if (audioBlob) {
-    // 1. 오디오 녹음 파일 전달 시: multipart/form-data 전송
-    const formData = new FormData();
-    formData.append('sessionId', sessionId);
-    formData.append('audio', audioBlob, 'ptt-recording.webm');
-    if (textQuery) formData.append('textQuery', textQuery);
-    if (enableTools !== undefined) formData.append('enableTools', String(enableTools));
-    if (voiceSettings) formData.append('voiceSettings', JSON.stringify(voiceSettings));
-    body = formData;
-  } else {
-    // 2. 순수 텍스트 질의 전달 시: application/json 전송
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify({
-      sessionId,
-      textQuery: textQuery || '',
-      enableTools: enableTools ?? true,
-      voiceSettings,
-    });
-  }
-
-  const response = await fetch('/api/v1/ai/voice/stream', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers,
-    body,
-    signal,
+/**
+ * AI 대화 세션 목록을 조회한다. (GET /api/v1/ai/sessions)
+ */
+export async function fetchAiSessions(
+  page = 1,
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<ChatSessionsResponseDto> {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
   });
+  return getJson<ChatSessionsResponseDto>(
+    `${AI_BASE_PATH}/sessions?${params.toString()}`,
+    { signal },
+  );
+}
 
-  if (!response.ok || !response.body) {
-    const errorText = await response.text().catch(() => '');
-    const errMsg = `[J.A.R.V.I.S. 스트림 실패] HTTP ${response.status}: ${errorText || response.statusText}`;
-    handlers.onError?.(errMsg);
-    throw new Error(errMsg);
+/**
+ * 특정 AI 세션의 메시지 이력을 커서 기반으로 조회한다.
+ * (GET /api/v1/ai/sessions/{sessionId}/messages)
+ */
+export async function fetchAiSessionMessages(
+  sessionId: string,
+  cursor?: string | null,
+  limit = 30,
+  signal?: AbortSignal,
+): Promise<ChatMessagesResponseDto> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+  });
+  if (cursor) {
+    params.set('cursor', cursor);
+  }
+  return getJson<ChatMessagesResponseDto>(
+    `${AI_BASE_PATH}/sessions/${encodeURIComponent(sessionId)}/messages?${params.toString()}`,
+    { signal },
+  );
+}
+
+async function createAiHttpError(
+  response: Response,
+  requestPath: string,
+): Promise<ApiError> {
+  let problem: ProblemJsonShape = {};
+  try {
+    const rawText = await response.text();
+    if (rawText.trim()) {
+      problem = JSON.parse(rawText) as ProblemJsonShape;
+    }
+  } catch {
+    problem = {};
+  }
+
+  const retryAfterSeconds = parseRetryAfterHeader(
+    response.headers.get('Retry-After'),
+  );
+  const code = problem.code ?? `HTTP_${response.status}`;
+  const message =
+    problem.detail ??
+    problem.title ??
+    `AI 요청 처리 중 오류가 발생했습니다. (${response.status})`;
+  const path = problem.path ?? requestPath;
+
+  if (response.status === 401) {
+    emitHttpAuthEvent({
+      type: 'unauthorized',
+      statusCode: 401,
+      code,
+      message,
+      path,
+    });
+  } else if (response.status === 403) {
+    if (code === 'ERR_AUTH_ORIGIN_REJECTED') {
+      emitHttpAuthEvent({
+        type: 'origin_rejected',
+        statusCode: 403,
+        code,
+        message,
+        path,
+      });
+    } else {
+      emitHttpAuthEvent({
+        type: 'forbidden',
+        statusCode: 403,
+        code,
+        message,
+        path,
+      });
+    }
+  }
+
+  return new ApiError({
+    status: response.status,
+    code,
+    message,
+    traceId: problem.traceId,
+    path,
+    invalidParams: problem.invalidParams,
+    retryAfterSeconds,
+  });
+}
+
+function dispatchSseEvent(
+  eventName: string,
+  rawData: string,
+  handlers: StreamEventHandlers,
+): { isTerminal: boolean } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawData);
+  } catch {
+    handlers.onError?.({
+      code: 'ERR_SSE_PARSE',
+      detail: 'AI 스트림 응답 데이터를 파싱하지 못했습니다.',
+    });
+    return { isTerminal: true };
+  }
+
+  switch (eventName) {
+    case 'start':
+      handlers.onStart?.(parsed as AiSseStartEvent);
+      return { isTerminal: false };
+    case 'transcript':
+      handlers.onTranscript?.(parsed as AiSseTranscriptEvent);
+      return { isTerminal: false };
+    case 'token':
+      handlers.onToken?.(parsed as AiSseTokenEvent);
+      return { isTerminal: false };
+    case 'audio':
+      handlers.onAudio?.(parsed as AiSseAudioEvent);
+      return { isTerminal: false };
+    case 'done':
+      handlers.onDone?.(parsed as AiSseDoneEvent);
+      return { isTerminal: true };
+    case 'interrupt':
+      handlers.onInterrupt?.(parsed as AiSseInterruptEvent);
+      return { isTerminal: true };
+    case 'error':
+      handlers.onError?.(parsed as AiSseErrorEvent);
+      return { isTerminal: true };
+    default:
+      return { isTerminal: false };
+  }
+}
+
+function parseSseBlock(block: string): { eventName: string; data: string } | null {
+  const trimmed = block.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  let eventName = 'message';
+  const dataLines: string[] = [];
+
+  for (const line of trimmed.split('\n')) {
+    if (!line || line.startsWith(':')) {
+      continue;
+    }
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) {
+    return null;
+  }
+
+  return { eventName, data: dataLines.join('\n') };
+}
+
+async function consumeAiSseStream(
+  response: Response,
+  handlers: StreamEventHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!response.body) {
+    throw new Error('SSE 스트림 응답 본문이 비어 있습니다.');
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
-  let hasTerminated = false;
+  let hasTerminalEvent = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      buffer += decoder.decode();
-      break;
-    }
-
-    buffer += decoder.decode(value, { stream: true });
+  const processAvailableBlocks = () => {
     const blocks = buffer.split('\n\n');
-    buffer = blocks.pop() || '';
+    buffer = blocks.pop() ?? '';
 
     for (const block of blocks) {
-      const status = processSseBlock(block, handlers);
-      if (status === 'done') {
-        hasTerminated = true;
-        return;
+      const parsed = parseSseBlock(block);
+      if (!parsed) {
+        continue;
       }
-      if (status === 'error') {
-        hasTerminated = true;
+      const { isTerminal } = dispatchSseEvent(
+        parsed.eventName,
+        parsed.data,
+        handlers,
+      );
+      if (isTerminal) {
+        hasTerminalEvent = true;
       }
     }
-  }
+  };
 
-  // 잔여 버퍼가 남아 있는 경우 마지막 프레임 처리
-  if (buffer.trim()) {
-    const status = processSseBlock(buffer, handlers);
-    if (status === 'done' || status === 'error') {
-      hasTerminated = true;
-    }
-  }
-
-  // 스트림이 명시적 done/error 이벤트 없이 닫힌 경우 안전하게 완료 콜백 호출 (상태 고착 방지)
-  if (!hasTerminated && !signal?.aborted) {
-    handlers.onDone?.({ finished: true, tokensUsed: 0 });
-  }
-}
-
-/**
- * AI 발화 및 LLM/TTS 추론 즉시 중단 (POST /api/v1/ai/chat/interrupt)
- */
-export async function interruptSpeech(sessionId: string): Promise<boolean> {
   try {
-    const result = await postJson<InterruptResponseDto>('/api/v1/ai/chat/interrupt', {
-      sessionId,
-    });
-    return Boolean(result?.interrupted);
-  } catch {
-    return false;
-  }
-}
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        buffer = `${buffer}${decoder.decode()}`.replace(/\r\n/g, '\n');
+        processAvailableBlocks();
+        const trailing = parseSseBlock(buffer);
+        if (trailing) {
+          const { isTerminal } = dispatchSseEvent(
+            trailing.eventName,
+            trailing.data,
+            handlers,
+          );
+          if (isTerminal) {
+            hasTerminalEvent = true;
+          }
+        }
+        break;
+      }
 
-/**
- * Qdrant 기반 마크다운 문서 시맨틱 검색 (POST /api/v1/ai/search)
- */
-export async function searchAiDocuments(dto: AiSearchQueryDto): Promise<AiSearchResponseDto> {
-  return postJson<AiSearchResponseDto>('/api/v1/ai/search', dto);
-}
+      buffer = `${buffer}${decoder.decode(value, { stream: true })}`.replace(
+        /\r\n/g,
+        '\n',
+      );
+      processAvailableBlocks();
+    }
 
-export interface StreamResponseCallbacks {
-  onToken?: (token: string) => void;
-  onComplete?: (fullMessage: SpokenTranscriptMessage) => void;
-  onError?: (err: Error) => void;
-}
-
-/**
- * 단위 테스트 및 개발 환경용 모의 스트리밍 시뮬레이터 (Fallback)
- */
-export function simulateVoiceResponseStream(
-  query: string,
-  callbacks: StreamResponseCallbacks
-): () => void {
-  let isCancelled = false;
-  const simulatedText = `I have processed your query regarding "${query}". Neural diagnostics are operating within optimal parameters at 98.4% synapse fidelity. All local caching layers are synchronized.`;
-  const tokens = simulatedText.split(' ');
-  let currentIndex = 0;
-  let accumulated = '';
-
-  const interval = setInterval(() => {
-    if (isCancelled) {
-      clearInterval(interval);
+    if (!hasTerminalEvent && !signal?.aborted) {
+      handlers.onUnexpectedEof?.();
+    }
+  } catch (err) {
+    if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       return;
     }
-
-    if (currentIndex < tokens.length) {
-      const nextWord = tokens[currentIndex] + ' ';
-      accumulated += nextWord;
-      callbacks.onToken?.(nextWord);
-      currentIndex++;
-    } else {
-      clearInterval(interval);
-      callbacks.onComplete?.({
-        id: `msg-${Date.now()}`,
-        role: 'assistant',
-        content: accumulated.trim(),
-        audioDuration: '0:24',
-        currentTime: '0:00',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isTtsVerified: true,
-      });
+    if (!hasTerminalEvent) {
+      handlers.onUnexpectedEof?.();
+      return;
     }
-  }, 90);
+    throw err;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
-  return () => {
-    isCancelled = true;
-    clearInterval(interval);
-  };
+/**
+ * 텍스트 질의를 전송하고 SSE 7종 이벤트로 응답을 수신한다.
+ * (POST /api/v1/ai/chat)
+ */
+export async function streamAiChat(
+  params: TextChatStreamParams,
+): Promise<void> {
+  const response = await fetch(`${AI_BASE_PATH}/chat`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({
+      requestId: params.requestId,
+      sessionId: params.sessionId,
+      text: params.text,
+      useRag: params.useRag ?? true,
+    }),
+    signal: params.signal,
+  });
+
+  if (!response.ok) {
+    throw await createAiHttpError(response, `${AI_BASE_PATH}/chat`);
+  }
+
+  await consumeAiSseStream(response, params.handlers, params.signal);
+}
+
+/**
+ * 음성 오디오를 업로드하고 STT + SSE 7종 이벤트로 응답을 수신한다.
+ * (POST /api/v1/ai/voice, multipart/form-data)
+ */
+export async function streamAiVoice(
+  params: VoiceChatStreamParams,
+): Promise<void> {
+  if (params.audioBlob.size > MAX_VOICE_AUDIO_BYTES) {
+    throw new ApiError({
+      status: 413,
+      code: 'ERR_AUDIO_TOO_LARGE',
+      message: '음성 파일은 최대 20MB까지 업로드할 수 있습니다.',
+    });
+  }
+
+  const formData = new FormData();
+  formData.append('requestId', params.requestId);
+  if (params.sessionId) {
+    formData.append('sessionId', params.sessionId);
+  }
+  formData.append('audio', params.audioBlob, 'voice-input.webm');
+  formData.append('useRag', String(params.useRag ?? true));
+
+  const response = await fetch(`${AI_BASE_PATH}/voice`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      Accept: 'text/event-stream',
+    },
+    body: formData,
+    signal: params.signal,
+  });
+
+  if (!response.ok) {
+    throw await createAiHttpError(response, `${AI_BASE_PATH}/voice`);
+  }
+
+  await consumeAiSseStream(response, params.handlers, params.signal);
+}
+
+/**
+ * 진행 중인 AI 요청의 생성 및 TTS 스트림을 중단한다.
+ * (POST /api/v1/ai/interrupt)
+ */
+export async function interruptAiRequest(
+  requestId: string,
+): Promise<InterruptResultDto> {
+  return postJson<InterruptResultDto>(`${AI_BASE_PATH}/interrupt`, {
+    requestId,
+  });
+}
+
+/**
+ * 완료된 어시스턴트 응답 메시지를 마크다운 문서로 저장한다.
+ * (POST /api/v1/ai/messages/{messageId}/save-to-markdown)
+ */
+export async function saveAiMessageToMarkdown(
+  messageId: string,
+  input: SaveMessageToMarkdownInput,
+  idempotencyKey = createIdempotencyKey(),
+): Promise<SaveMessageToMarkdownResultDto> {
+  return postJson<SaveMessageToMarkdownResultDto>(
+    `${AI_BASE_PATH}/messages/${encodeURIComponent(messageId)}/save-to-markdown`,
+    {
+      title: input.title,
+      folderId: input.folderId ?? null,
+    },
+    {
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+    },
+  );
+}
+
+/**
+ * 내 마크다운 문서 벡터 RAG 시맨틱 검색을 수행한다.
+ * (POST /api/v1/ai/rag/search)
+ */
+export async function searchAiDocuments(
+  query: string,
+): Promise<AiSearchResponseDto> {
+  return postJson<AiSearchResponseDto>(`${AI_BASE_PATH}/rag/search`, {
+    query,
+  });
 }

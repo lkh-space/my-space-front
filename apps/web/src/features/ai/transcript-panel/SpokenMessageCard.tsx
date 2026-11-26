@@ -7,7 +7,7 @@ interface SpokenMessageCardProps {
   message: SpokenTranscriptMessage;
   isPlayingAudio: boolean;
   onTogglePlayAudio: (messageId?: string) => void;
-  onSaveToMarkdown?: (content: string) => void;
+  onSaveToMarkdown?: (message: SpokenTranscriptMessage) => void;
   onRetry?: (content: string) => void;
 }
 
@@ -145,17 +145,51 @@ export const SpokenMessageCard: React.FC<SpokenMessageCardProps> = React.memo(
               <span className="material-symbols-outlined text-[15px]">content_copy</span>
               <span>{copied ? '복사됨' : '복사'}</span>
             </button>
-            <button
-              type="button"
-              className="action-btn btn-secondary-highlight"
-              onClick={() => onSaveToMarkdown?.(message.content)}
-              title="마크다운 문서로 저장"
-            >
-              <span className="material-symbols-outlined text-[15px] text-secondary">
-                bookmark
+            {onSaveToMarkdown &&
+              message.role === 'assistant' &&
+              !message.isStreaming &&
+              (message.streamStatus === 'COMPLETED' ||
+                (message.streamStatus === undefined &&
+                  message.isCompleted !== false)) && (
+                <button
+                  type="button"
+                  className="action-btn btn-secondary-highlight"
+                  onClick={() => onSaveToMarkdown(message)}
+                  title="마크다운 문서로 저장"
+                >
+                  <span className="material-symbols-outlined text-[15px] text-secondary">
+                    bookmark
+                  </span>
+                  <span>노트로 저장</span>
+                </button>
+              )}
+
+            {message.streamStatus === 'INTERRUPTED' && (
+              <span className="message-latency-pill" title="사용자에 의해 중단됨">
+                <span className="material-symbols-outlined text-[14px] text-tertiary">
+                  stop_circle
+                </span>
+                <span>중단됨</span>
               </span>
-              <span>노트로 저장</span>
-            </button>
+            )}
+
+            {message.streamStatus === 'FAILED' && (
+              <span
+                className="message-latency-pill"
+                title={
+                  message.traceId
+                    ? `응답 생성 실패 (traceId: ${message.traceId})`
+                    : '응답 생성 실패'
+                }
+              >
+                <span className="material-symbols-outlined text-[14px] text-error">
+                  error
+                </span>
+                <span>
+                  {message.traceId ? `실패 (${message.traceId})` : '실패'}
+                </span>
+              </span>
+            )}
 
             {message.latencyMs !== undefined && (
               <span

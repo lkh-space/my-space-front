@@ -1,27 +1,27 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createIdempotencyKey } from '../../../shared/api/client';
+import { ApiError } from '../../../shared/api/types';
+import { useGuestSandbox } from '../../sandbox';
 import {
+  fetchAiSessionMessages,
+  interruptAiRequest,
+  streamAiChat,
+  streamAiVoice,
+  toSpokenTranscriptMessage,
+} from '../api/aiClient';
+import {
+  speakBrowserSpeech,
+  stopSpeaking as stopBrowserSpeech,
+} from '../lib/browserSpeech';
+import {
+  AiChatMode,
   AiEngineState,
   AudioSettings,
   NeuralStreamSession,
   SpokenTranscriptMessage,
 } from '../model/types';
-import {
-  useGuestSandbox,
-  type SandboxAiMessageEntity,
-} from '../../sandbox';
-import {
-  INITIAL_TRANSCRIPT_MESSAGES,
-  streamJarvisVoice,
-  interruptSpeech as apiInterruptSpeech,
-} from '../api/aiClient';
-import {
-  speakBrowserSpeech,
-  stopSpeaking,
-  estimateSpeechDuration,
-} from '../lib/browserSpeech';
-import { useNeuralSessions } from './useNeuralSessions';
 import { useMediaRecorderPtt } from './useMediaRecorderPtt';
-import { AiVoiceWebSocketClient } from '../api/aiWebSocket';
+import { useNeuralSessions } from './useNeuralSessions';
 
 export interface UseAiStreamOptions {
   isGuest?: boolean;
@@ -33,765 +33,906 @@ export interface UseAiStreamOptions {
 const GUEST_VIRTUAL_SESSION: NeuralStreamSession = {
   id: 'guest-sandbox-session',
   title: '체험 AI 모의 세션',
-  status: 'LIVE',
-  createdAt: '2026-11-22T09:00:00.000Z',
+  mode: 'CHAT',
   updatedAt: '2026-11-22T09:00:00.000Z',
+  status: 'LIVE',
 };
 
-function mapSandboxAiMessages(
-  entities: SandboxAiMessageEntity[],
-): SpokenTranscriptMessage[] {
-  return entities.map((item) => {
-    const parsed = new Date(item.createdAt);
-    const timestamp = Number.isNaN(parsed.getTime())
-      ? '09:00'
-      : parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return {
-      id: item.id,
-      role: item.role,
-      content: item.content,
-      timestamp,
-      isTtsVerified: false,
-    };
-  });
-}
-
-function formatAudioTime(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
+function decodeBase64ToBlob(base64: string, mimeType: string): Blob | null {
+  try {
+    const clean = base64.trim();
+    if (!clean || typeof atob !== 'function') {
+      return null;
+    }
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType || 'audio/mpeg' });
+  } catch {
+    return null;
+  }
 }
 
 export function useAiStream(options: UseAiStreamOptions = {}) {
-  const isGuest = Boolean(options.isGuest);
-  const sessionGeneration = options.sessionGeneration ?? 0;
-  const registerSessionCleanup = options.registerSessionCleanup;
-  const sessionGenRef = useRef<number>(sessionGeneration);
-  sessionGenRef.current = sessionGeneration;
   const {
-    aiMessages: sandboxAiMessages,
+    isGuest = false,
+    initialSessionId = null,
+    sessionGeneration = 0,
+    registerSessionCleanup,
+  } = options;
+
+  const {
+    aiMessages: guestAiMessages,
     appendAiSampleTurn,
     resetAiMessages,
   } = useGuestSandbox();
-  const [engineState, setEngineState] = useState<AiEngineState>('IDLE');
-  const [messages, setMessages] = useState<SpokenTranscriptMessage[]>(INITIAL_TRANSCRIPT_MESSAGES);
-  const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
-  const [processingElapsedMs, setProcessingElapsedMs] = useState<number>(0);
-  const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
-  const [audioSettings, setAudioSettings] = useState<AudioSettings>({
-    isMicMuted: false,
-    speechSpeed: 1.0,
-    selectedVoice: 'JARVIS British AI',
-    volumeDb: -14.2,
-    pitchHz: 118,
-    synthBufferMs: 384,
-  });
-
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
-  const speechCancelRef = useRef<(() => void) | null>(null);
-  const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const assistantTextAccumulatorRef = useRef<string>('');
-  const messagesRef = useRef<SpokenTranscriptMessage[]>(messages);
-  messagesRef.current = messages;
-
-  // 현재 청취 중인 활성 사용자 메시지 ID
-  const activeUserMsgIdRef = useRef<string | null>(null);
-  const recognizedTextBufferRef = useRef<string>('');
-
-  const {
-    startRecording,
-    stopRecording,
-    cancelRecording,
-    releaseMediaStream,
-  } = useMediaRecorderPtt();
-
-  // 웹소켓 클라이언트 인스턴스
-  const wsClientRef = useRef<AiVoiceWebSocketClient | null>(null);
-
-  const stopElapsedTimer = useCallback(() => {
-    if (elapsedTimerRef.current) {
-      clearInterval(elapsedTimerRef.current);
-      elapsedTimerRef.current = null;
-    }
-  }, []);
-
-  const stopAllAudioAndSpeech = useCallback(() => {
-    stopSpeaking();
-    speechCancelRef.current?.();
-    speechCancelRef.current = null;
-    stopElapsedTimer();
-    setProcessingElapsedMs(0);
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.pause();
-      audioPlayerRef.current = null;
-    }
-  }, [stopElapsedTimer]);
-
-  // 1. 발화 즉시 중단 (Interrupt Speech)
-  const interruptSpeechRef = useRef<() => void>(() => undefined);
-
-  const handleSessionReset = useCallback(() => {
-    interruptSpeechRef.current();
-    setMessages([]);
-  }, []);
 
   const {
     sessions,
     activeSessionId,
     setActiveSessionId,
-    selectSession,
-    currentSessionIdRef,
-    ensureSessionId,
-    createNewSession,
-  } = useNeuralSessions(
-    handleSessionReset,
-    !isGuest,
-    options.initialSessionId,
+    isLoadingSessions,
+    sessionError,
+    reloadSessions,
+    createNewSession: resetSessionDraft,
+    upsertSessionFromStart,
+  } = useNeuralSessions({
+    isGuest,
+    initialSessionId,
     sessionGeneration,
-  );
+  });
 
-  const interruptSpeech = useCallback(() => {
-    cancelRecording();
-    stopAllAudioAndSpeech();
+  const [engineState, setEngineState] = useState<AiEngineState>('IDLE');
+  const [messages, setMessages] = useState<SpokenTranscriptMessage[]>([]);
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [streamNotice, setStreamNotice] = useState<string | null>(null);
+  const [processingElapsedMs, setProcessingElapsedMs] = useState(0);
+  const [lastLatencyMs, setLastLatencyMs] = useState<number>(0);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>({
+    isMicMuted: false,
+    speechSpeed: 1.0,
+    selectedVoice: 'Korean Male (기본)',
+    volumeDb: -18.0,
+    pitchHz: 115,
+    synthBufferMs: 120,
+  });
 
-    // 웹소켓 인터럽트 프레임 발송
-    wsClientRef.current?.sendInterrupt();
+  const { startRecording, stopRecording, cancelRecording } =
+    useMediaRecorderPtt();
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
+  const activeRequestIdRef = useRef<string | null>(null);
+  const activeStreamSessionIdRef = useRef<string | null>(null);
+  const skipNextHistoryLoadSessionRef = useRef<string | null>(null);
+  const streamAbortControllerRef = useRef<AbortController | null>(null);
+  const processingStartAtRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+
+  const audioQueueRef = useRef<Array<{ blob: Blob }>>([]);
+  const currentAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const currentObjectUrlRef = useRef<string | null>(null);
+  const isAudioDrainingRef = useRef(false);
+  const browserSpeechCancelRef = useRef<(() => void) | null>(null);
+  const speechSpeedRef = useRef(audioSettings.speechSpeed);
+  speechSpeedRef.current = audioSettings.speechSpeed;
+
+  const stopAllAudio = useCallback(() => {
+    audioQueueRef.current = [];
+    isAudioDrainingRef.current = false;
+
+    if (currentAudioElRef.current) {
+      currentAudioElRef.current.pause();
+      currentAudioElRef.current.onended = null;
+      currentAudioElRef.current.onerror = null;
+      currentAudioElRef.current = null;
     }
 
-    setEngineState('IDLE');
-    setIsPlayingAudio(false);
+    if (currentObjectUrlRef.current && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(currentObjectUrlRef.current);
+      currentObjectUrlRef.current = null;
+    }
 
+    if (browserSpeechCancelRef.current) {
+      browserSpeechCancelRef.current();
+      browserSpeechCancelRef.current = null;
+    }
+    stopBrowserSpeech();
+    setIsPlayingAudio(false);
+  }, []);
+
+  const drainAudioQueue = useCallback(() => {
+    if (isAudioDrainingRef.current) {
+      return;
+    }
+    if (
+      typeof Audio === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      audioQueueRef.current = [];
+      return;
+    }
+
+    const nextItem = audioQueueRef.current.shift();
+    if (!nextItem) {
+      isAudioDrainingRef.current = false;
+      setIsPlayingAudio(false);
+      if (!activeRequestIdRef.current && isMountedRef.current) {
+        setEngineState('IDLE');
+      }
+      return;
+    }
+
+    isAudioDrainingRef.current = true;
+    setIsPlayingAudio(true);
+
+    try {
+      const objectUrl = URL.createObjectURL(nextItem.blob);
+      currentObjectUrlRef.current = objectUrl;
+      const audio = new Audio(objectUrl);
+      audio.playbackRate = speechSpeedRef.current;
+      currentAudioElRef.current = audio;
+
+      const finishChunk = () => {
+        if (currentObjectUrlRef.current) {
+          URL.revokeObjectURL(currentObjectUrlRef.current);
+          currentObjectUrlRef.current = null;
+        }
+        currentAudioElRef.current = null;
+        isAudioDrainingRef.current = false;
+        drainAudioQueue();
+      };
+
+      audio.onended = finishChunk;
+      audio.onerror = finishChunk;
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          finishChunk();
+        });
+      }
+    } catch {
+      isAudioDrainingRef.current = false;
+      setIsPlayingAudio(false);
+    }
+  }, []);
+
+  const enqueueAudioChunk = useCallback(
+    (base64Chunk: string, mimeType: string) => {
+      const blob = decodeBase64ToBlob(base64Chunk, mimeType);
+      if (!blob) {
+        return;
+      }
+      audioQueueRef.current.push({ blob });
+      drainAudioQueue();
+    },
+    [drainAudioQueue],
+  );
+
+  // THINKING 경과 시간 타이머
+  useEffect(() => {
+    if (engineState !== 'THINKING') {
+      return;
+    }
+    const startAt = Date.now();
+    processingStartAtRef.current = startAt;
+    setProcessingElapsedMs(0);
+
+    const interval = setInterval(() => {
+      setProcessingElapsedMs(Date.now() - startAt);
+    }, 100);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [engineState]);
+
+  // 언마운트 정리
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      streamAbortControllerRef.current?.abort();
+      cancelRecording();
+      stopAllAudio();
+    };
+  }, [cancelRecording, stopAllAudio]);
+
+  // 활성 세션 메시지 이력 로드
+  useEffect(() => {
     if (isGuest) {
       return;
     }
 
-    // 백엔드 인터럽트 비동기 통지 (HTTP 폴백)
-    const sessionIdToInterrupt = activeSessionId || currentSessionIdRef.current;
-    if (sessionIdToInterrupt) {
-      apiInterruptSpeech(sessionIdToInterrupt).catch(() => {
-        // 무시
-      });
-    }
-  }, [activeSessionId, cancelRecording, currentSessionIdRef, isGuest, stopAllAudioAndSpeech]);
-
-  interruptSpeechRef.current = interruptSpeech;
-
-  // 세션 전환 시 진행 중인 스트림/오디오/녹음/웹소켓 즉시 정리
-  useEffect(() => {
-    return registerSessionCleanup?.(() => {
-      wsClientRef.current?.disconnect();
-      wsClientRef.current = null;
-      cancelRecording();
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        abortControllerRef.current = null;
-      }
-      stopAllAudioAndSpeech();
-      releaseMediaStream();
-      activeUserMsgIdRef.current = null;
-      recognizedTextBufferRef.current = '';
-      assistantTextAccumulatorRef.current = '';
+    if (!activeSessionId) {
       setMessages([]);
-      setEngineState('IDLE');
-      setIsPlayingAudio(false);
-    });
-  }, [
-    cancelRecording,
-    registerSessionCleanup,
-    releaseMediaStream,
-    stopAllAudioAndSpeech,
-  ]);
-
-  // 웹소켓 초기화 및 수명주기 관리 (GUEST 체험 모드에서는 서버 WebSocket 연결 차단)
-  useEffect(() => {
-    if (isGuest) {
-      wsClientRef.current = null;
-      return () => {
-        cancelRecording();
-        abortControllerRef.current?.abort();
-        stopAllAudioAndSpeech();
-        releaseMediaStream();
-      };
+      setNextCursor(null);
+      setHasMoreMessages(false);
+      setIsLoadingMessages(false);
+      return;
     }
 
-    const capturedGen = sessionGenRef.current;
-    const wsClient = new AiVoiceWebSocketClient();
-
-    wsClient.setCallbacks({
-      onSessionReady: () => {
-        // 세션 연결 준비 완료
-      },
-      onTranscription: (event) => {
-        if (sessionGenRef.current !== capturedGen) return;
-        // 웹소켓 서버로부터 실시간 전사 수신 시 UI 반영
-        const targetId = activeUserMsgIdRef.current;
-        if (targetId && event.text) {
-          recognizedTextBufferRef.current = event.text;
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === targetId ? { ...msg, content: event.text } : msg
-            )
-          );
-        }
-      },
-      onToken: (delta) => {
-        if (sessionGenRef.current !== capturedGen) return;
-        assistantTextAccumulatorRef.current += delta;
-      },
-      onError: (errMsg) => {
-        if (sessionGenRef.current !== capturedGen) return;
-        console.warn('[AI WS]', errMsg);
-      },
-    });
-
-    wsClient.connect();
-    wsClientRef.current = wsClient;
-
-    return () => {
-      wsClient.disconnect();
-      wsClientRef.current = null;
-      cancelRecording();
-      abortControllerRef.current?.abort();
-      stopAllAudioAndSpeech();
-      releaseMediaStream();
-    };
-  }, [
-    cancelRecording,
-    isGuest,
-    releaseMediaStream,
-    sessionGeneration,
-    stopAllAudioAndSpeech,
-  ]);
-
-  const toggleMicMute = useCallback(() => {
-    const nextMuted = !audioSettings.isMicMuted;
-    if (nextMuted) {
-      stopSpeaking();
-      speechCancelRef.current?.();
-      speechCancelRef.current = null;
-      setIsPlayingAudio(false);
-      setEngineState((state) => (state === 'SPEAKING' ? 'IDLE' : state));
+    if (skipNextHistoryLoadSessionRef.current === activeSessionId) {
+      skipNextHistoryLoadSessionRef.current = null;
+      return;
     }
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.muted = nextMuted;
-    }
-    setAudioSettings((prev) => ({
-      ...prev,
-      isMicMuted: nextMuted,
-    }));
-  }, [audioSettings.isMicMuted]);
 
-  const setSpeechSpeed = useCallback((speed: number) => {
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.playbackRate = speed;
-    }
-    setAudioSettings((prev) => ({
-      ...prev,
-      speechSpeed: speed,
-    }));
-  }, []);
+    const controller = new AbortController();
+    setIsLoadingMessages(true);
+    setStreamNotice(null);
 
-  const setSelectedVoice = useCallback((voice: string) => {
-    setAudioSettings((prev) => ({
-      ...prev,
-      selectedVoice: voice,
-    }));
-  }, []);
-
-  // 특정 메시지의 텍스트를 Web Speech API로 발화하는 공통 함수
-  const playBrowserSpeechForMessage = useCallback(
-    (targetMsgId: string, textToSpeak: string) => {
-      const trimmed = textToSpeak.trim();
-      if (!trimmed || audioSettings.isMicMuted) return;
-
-      stopSpeaking();
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.pause();
-      }
-
-      const estimated = estimateSpeechDuration(trimmed, audioSettings.speechSpeed);
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === targetMsgId
-            ? {
-                ...m,
-                audioDuration: estimated.formatted,
-                currentTime: '0:00',
-                isTtsVerified: true,
-              }
-            : m
-        )
-      );
-
-      const control = speakBrowserSpeech({
-        text: trimmed,
-        speed: audioSettings.speechSpeed,
-        voiceName: audioSettings.selectedVoice,
-        isMuted: audioSettings.isMicMuted,
-        onStart: () => {
-          setIsPlayingAudio(true);
-          setEngineState('SPEAKING');
-        },
-        onTimeUpdate: (sec) => {
-          const formatted = formatAudioTime(sec);
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetMsgId ? { ...m, currentTime: formatted } : m
-            )
-          );
-        },
-        onEnd: () => {
-          setIsPlayingAudio(false);
-          setEngineState('IDLE');
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetMsgId ? { ...m, currentTime: '0:00' } : m
-            )
-          );
-        },
-        onError: () => {
-          setIsPlayingAudio(false);
-          setEngineState('IDLE');
-        },
-      });
-
-      speechCancelRef.current = control.cancel;
-    },
-    [audioSettings]
-  );
-
-  const toggleAudioPlayback = useCallback(
-    (targetMessageId?: string) => {
-      if (isPlayingAudio) {
-        stopSpeaking();
-        speechCancelRef.current?.();
-        speechCancelRef.current = null;
-        if (audioPlayerRef.current) {
-          audioPlayerRef.current.pause();
-        }
-        setIsPlayingAudio(false);
-        setEngineState('IDLE');
-        return;
-      }
-
-      const currentList = messagesRef.current;
-      const target = targetMessageId
-        ? currentList.find((m) => m.id === targetMessageId)
-        : [...currentList].reverse().find((m) => m.role === 'assistant' && m.content.trim());
-
-      if (target && target.content) {
-        playBrowserSpeechForMessage(target.id, target.content);
-      }
-    },
-    [isPlayingAudio, playBrowserSpeechForMessage]
-  );
-
-  // 2. 실제 백엔드 스트리밍 처리 (HTTP SSE 또는 텍스트 질의)
-  const triggerResponseStream = useCallback(
-    async (params: { textQuery?: string; audioBlob?: Blob; existingUserMsgId?: string }) => {
-      stopAllAudioAndSpeech();
-      stopElapsedTimer();
-      assistantTextAccumulatorRef.current = '';
-      setProcessingElapsedMs(0);
-
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-
-      setEngineState('THINKING');
-
-      const userText = params.textQuery || '음성 질의';
-      const userMsgId = params.existingUserMsgId || `msg-user-${Date.now()}`;
-      const assistantMsgId = `msg-ai-${Date.now() + 1}`;
-      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      // API 호출 시작 시간 및 실시간 경과 타이머
-      const requestStartTime = performance.now();
-      elapsedTimerRef.current = setInterval(() => {
-        setProcessingElapsedMs(Math.round(performance.now() - requestStartTime));
-      }, 100);
-
-      // 기존 사용자 메시지가 없다면 추가, 있으면 유지
-      if (!params.existingUserMsgId) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: userMsgId,
-            role: 'user',
-            content: userText,
-            timestamp: nowTime,
-          },
-          {
-            id: assistantMsgId,
-            role: 'assistant',
-            content: '',
-            timestamp: nowTime,
-            currentTime: '0:00',
-            isTtsVerified: false,
-          },
-        ]);
-      } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: assistantMsgId,
-            role: 'assistant',
-            content: '',
-            timestamp: nowTime,
-            currentTime: '0:00',
-            isTtsVerified: false,
-          },
-        ]);
-      }
-
-      const targetSessionId = ensureSessionId();
-      const capturedGen = sessionGenRef.current;
-      const abortController = new AbortController();
-      abortControllerRef.current = abortController;
-      const isStaleOrAborted = () =>
-        abortController.signal.aborted || sessionGenRef.current !== capturedGen;
-
-      let hasReceivedTokens = false;
-
-      try {
-        await streamJarvisVoice({
-          sessionId: targetSessionId,
-          textQuery: params.textQuery,
-          audioBlob: params.audioBlob,
-          enableTools: true,
-          voiceSettings: {
-            selectedVoice: audioSettings.selectedVoice,
-            speechSpeed: audioSettings.speechSpeed,
-            enableTelemetry: true,
-          },
-          signal: abortController.signal,
-          handlers: {
-            onTranscription: (transcribedText) => {
-              if (isStaleOrAborted()) return;
-              // 백엔드의 MockSttProvider가 보낸 하드코딩 더미 텍스트는 무시하고,
-              // 클라이언트에서 실제 음성 인식을 하지 못했을 때만 백엔드 전사를 적용합니다.
-              const isMockText =
-                transcribedText === 'Compare local OPFS caching with MongoDB change streams';
-              if (transcribedText && !isMockText && !recognizedTextBufferRef.current) {
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === userMsgId ? { ...msg, content: transcribedText } : msg
-                  )
-                );
-              }
-            },
-            onBenchmark: (benchmark) => {
-              if (isStaleOrAborted()) return;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId ? { ...msg, benchmarkDelta: benchmark } : msg
-                )
-              );
-            },
-            onContextRef: (contexts) => {
-              if (isStaleOrAborted()) return;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId ? { ...msg, contexts } : msg
-                )
-              );
-            },
-            onToken: (delta) => {
-              if (isStaleOrAborted()) return;
-              if (!hasReceivedTokens) {
-                hasReceivedTokens = true;
-                const ttft = Math.round(performance.now() - requestStartTime);
-                setLastLatencyMs(ttft);
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === assistantMsgId ? { ...msg, latencyMs: ttft } : msg
-                  )
-                );
-                setEngineState('SPEAKING');
-              }
-              assistantTextAccumulatorRef.current += delta;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId
-                    ? { ...msg, content: msg.content + delta }
-                    : msg
-                )
-              );
-            },
-            onAudioComplete: (audioData) => {
-              if (isStaleOrAborted()) return;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId
-                    ? {
-                        ...msg,
-                        audioUrl: audioData.audioUrl,
-                        isTtsVerified: true,
-                      }
-                    : msg
-                )
-              );
-            },
-            onDone: () => {
-              stopElapsedTimer();
-              if (abortControllerRef.current === abortController) {
-                abortControllerRef.current = null;
-              }
-              if (isStaleOrAborted()) return;
-              setProcessingElapsedMs(0);
-              const totalDuration = Math.round(performance.now() - requestStartTime);
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId
-                    ? {
-                        ...msg,
-                        totalDurationMs: totalDuration,
-                        latencyMs: msg.latencyMs ?? totalDuration,
-                      }
-                    : msg
-                )
-              );
-              const finalText = assistantTextAccumulatorRef.current.trim();
-              if (finalText && !audioSettings.isMicMuted) {
-                playBrowserSpeechForMessage(assistantMsgId, finalText);
-              } else {
-                setEngineState('IDLE');
-                setIsPlayingAudio(false);
-              }
-            },
-            onError: (errMsg) => {
-              stopElapsedTimer();
-              if (abortControllerRef.current === abortController) {
-                abortControllerRef.current = null;
-              }
-              if (isStaleOrAborted()) return;
-              console.warn('[AI SSE 오류]', errMsg);
-              setProcessingElapsedMs(0);
-              stopSpeaking();
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId
-                    ? {
-                        ...msg,
-                        content: `[AI 어시스턴트 알림] ${errMsg}`,
-                      }
-                    : msg
-                )
-              );
-              setEngineState('IDLE');
-              setIsPlayingAudio(false);
-            },
-          },
-        });
-      } catch (err) {
-        stopElapsedTimer();
-        if (abortControllerRef.current === abortController) {
-          abortControllerRef.current = null;
-        }
-        setProcessingElapsedMs(0);
-        if (isStaleOrAborted()) {
+    void fetchAiSessionMessages(activeSessionId, null, 30, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted || !isMountedRef.current) {
           return;
         }
-        console.error('[AI 통신 실패]', err);
-        stopSpeaking();
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId
-              ? {
-                  ...msg,
-                  content: `[AI 어시스턴트 알림] 백엔드 응답에 실패했습니다: ${errorMsg}`,
-                }
-              : msg
-          )
-        );
-        setEngineState('IDLE');
-        setIsPlayingAudio(false);
-      }
-    },
-    [
-      audioSettings,
-      ensureSessionId,
-      playBrowserSpeechForMessage,
-      stopAllAudioAndSpeech,
-      stopElapsedTimer,
-    ]
-  );
+        setMessages(res.items.map(toSpokenTranscriptMessage));
+        setNextCursor(res.meta.nextCursor);
+        setHasMoreMessages(res.meta.hasMore);
+      })
+      .catch((err) => {
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          return;
+        }
+        const detail =
+          err instanceof ApiError
+            ? err.message
+            : '대화 이력을 불러오지 못했습니다.';
+        setStreamNotice(detail);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted && isMountedRef.current) {
+          setIsLoadingMessages(false);
+        }
+      });
 
-  // 3. PTT 음성 녹음 및 실시간 STT 시작 (Spacebar 누름)
-  const startListening = useCallback(() => {
-    if (isGuest) return;
-    if (audioSettings.isMicMuted) return;
-    if (engineState === 'SPEAKING') {
-      interruptSpeech();
+    return () => {
+      controller.abort();
+    };
+  }, [activeSessionId, isGuest]);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (isGuest || !activeSessionId || !hasMoreMessages || !nextCursor) {
+      return;
     }
 
-    setEngineState('LISTENING');
-    recognizedTextBufferRef.current = '';
-
-    // 실시간 사용자 음성 카드 즉시 생성 (발화 중 실시간 전사용)
-    const userMsgId = `msg-user-${Date.now()}`;
-    activeUserMsgIdRef.current = userMsgId;
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: userMsgId,
-        role: 'user',
-        content: '🎙️ 음성을 듣고 있습니다... (마이크에 말씀해 주세요)',
-        timestamp: nowTime,
-      },
-    ]);
-
-    // 녹음 및 실시간 STT 동시 가동
-    startRecording({
-      timesliceMs: 150,
-      onAudioChunk: (chunk) => {
-        // 웹소켓으로 오디오 바이너리 청크 실시간 송신
-        wsClientRef.current?.sendAudioChunk(chunk);
-      },
-      onInterimText: (interimText) => {
-        recognizedTextBufferRef.current = interimText;
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === userMsgId ? { ...msg, content: `🎙️ ${interimText}` } : msg
-          )
-        );
-      },
-      onFinalText: (finalText) => {
-        recognizedTextBufferRef.current = finalText;
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === userMsgId ? { ...msg, content: finalText } : msg
-          )
-        );
-      },
-      onError: (err) => {
-        console.warn('[PTT 에러]', err);
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === userMsgId
-              ? {
-                  ...msg,
-                  content: `⚠️ 마이크 인식 안내: ${err}`,
-                }
-              : msg
-          )
-        );
-      },
-    });
-  }, [audioSettings.isMicMuted, engineState, interruptSpeech, isGuest, startRecording]);
-
-  // 4. PTT 음성 녹음 종료 및 STT 최종 확정 (Spacebar 뗌)
-  const stopListeningAndSend = useCallback(
-    (customText?: string) => {
-      if (isGuest) return;
-      if (engineState !== 'LISTENING') return;
-      setEngineState('THINKING');
-
-      const userMsgId = activeUserMsgIdRef.current;
-
-      stopRecording(({ recognizedText }) => {
-        const finalQuery =
-          customText?.trim() ||
-          recognizedText?.trim() ||
-          recognizedTextBufferRef.current.trim();
-
-        // 웹소켓에 발화 종료 통지
-        wsClientRef.current?.sendAudioEnd(finalQuery);
-
-        if (finalQuery) {
-          // 사용자 메시지를 최종 인식된 텍스트로 확정
-          if (userMsgId) {
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === userMsgId ? { ...msg, content: finalQuery } : msg
-              )
-            );
-          }
-
-          // 백엔드로 전송: 클라이언트에서 실제 인식된 텍스트가 있으므로 textQuery만 전송하여
-          // 백엔드의 MockSttProvider('Compare local OPFS...')를 타지 않고 실제 질의로 처리합니다.
-          void triggerResponseStream({
-            textQuery: finalQuery,
-            existingUserMsgId: userMsgId || undefined,
-          });
-        } else {
-          // 음성이 감지되지 않은 경우: 안내 메시지 표시 및 상태 복귀
-          if (userMsgId) {
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === userMsgId
-                  ? {
-                      ...msg,
-                      content: '⚠️ 음성이 감지되지 않았습니다. (마이크를 켜고 스페이스바를 누른 채 말씀해 주세요)',
-                    }
-                  : msg
-              )
-            );
-          }
-          setEngineState('IDLE');
-        }
-
-        activeUserMsgIdRef.current = null;
-        recognizedTextBufferRef.current = '';
+    setIsLoadingMessages(true);
+    try {
+      const res = await fetchAiSessionMessages(activeSessionId, nextCursor, 30);
+      const older = res.items.map(toSpokenTranscriptMessage);
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const filtered = older.filter((m) => !existingIds.has(m.id));
+        return [...filtered, ...prev];
       });
-    },
-    [engineState, isGuest, stopRecording, triggerResponseStream]
-  );
-
-  // 5. 우측 후속 질문 전송 (Follow-up Text)
-  const sendFollowUpText = useCallback(
-    (query: string) => {
-      const trimmed = query.trim();
-      if (!trimmed) return;
-      if (isGuest) {
-        appendAiSampleTurn(trimmed);
-        return;
+      setNextCursor(res.meta.nextCursor);
+      setHasMoreMessages(res.meta.hasMore);
+    } catch (err) {
+      const detail =
+        err instanceof ApiError
+          ? err.message
+          : '이전 대화 이력을 추가로 불러오지 못했습니다.';
+      setStreamNotice(detail);
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoadingMessages(false);
       }
-      void triggerResponseStream({ textQuery: trimmed });
-    },
-    [appendAiSampleTurn, isGuest, triggerResponseStream]
-  );
+    }
+  }, [activeSessionId, hasMoreMessages, isGuest, nextCursor]);
 
-  // 6. 대화 초기화
   const clearMessages = useCallback(() => {
-    interruptSpeech();
     if (isGuest) {
       resetAiMessages();
       return;
     }
     setMessages([]);
-  }, [interruptSpeech, isGuest, resetAiMessages]);
+    setNextCursor(null);
+    setHasMoreMessages(false);
+    setStreamNotice(null);
+  }, [isGuest, resetAiMessages]);
+
+  const clearStreamNotice = useCallback(() => {
+    setStreamNotice(null);
+  }, []);
+
+  const markMessageSaved = useCallback((messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, isCompleted: true } : m)),
+    );
+  }, []);
+
+  const interruptSpeech = useCallback(() => {
+    const reqId = activeRequestIdRef.current;
+    cancelRecording();
+    stopAllAudio();
+
+    if (isGuest || !reqId) {
+      streamAbortControllerRef.current?.abort();
+      activeRequestIdRef.current = null;
+      setEngineState('IDLE');
+      return;
+    }
+
+    void interruptAiRequest(reqId)
+      .then((res) => {
+        if (!isMountedRef.current) {
+          return;
+        }
+        streamAbortControllerRef.current?.abort();
+        activeRequestIdRef.current = null;
+
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.requestId !== reqId || m.role !== 'assistant') {
+              return m;
+            }
+            if (res.status === 'COMPLETED') {
+              return {
+                ...m,
+                streamStatus: 'COMPLETED',
+                isStreaming: false,
+                isCompleted: true,
+              };
+            }
+            return {
+              ...m,
+              streamStatus: res.status,
+              isStreaming: false,
+              isCompleted: false,
+            };
+          }),
+        );
+
+        if (res.status === 'INTERRUPTED') {
+          setStreamNotice('응답 생성을 중단했습니다.');
+        }
+        setEngineState('IDLE');
+      })
+      .catch(() => {
+        streamAbortControllerRef.current?.abort();
+        activeRequestIdRef.current = null;
+        if (isMountedRef.current) {
+          setEngineState('IDLE');
+        }
+      });
+  }, [cancelRecording, isGuest, stopAllAudio]);
+
+  // 로그아웃/세션 정리 등록
+  useEffect(() => {
+    if (!registerSessionCleanup) {
+      return;
+    }
+    return registerSessionCleanup(() => {
+      streamAbortControllerRef.current?.abort();
+      activeRequestIdRef.current = null;
+      cancelRecording();
+      stopAllAudio();
+      if (!isGuest) {
+        setMessages([]);
+        setNextCursor(null);
+        setHasMoreMessages(false);
+      } else {
+        resetAiMessages();
+      }
+      setEngineState('IDLE');
+    });
+  }, [cancelRecording, isGuest, registerSessionCleanup, resetAiMessages, stopAllAudio]);
+
+  const runOwnerStream = useCallback(
+    async (params: {
+      mode: AiChatMode;
+      text?: string;
+      audioBlob?: Blob;
+      fallbackTranscript?: string;
+    }) => {
+      streamAbortControllerRef.current?.abort();
+      stopAllAudio();
+      setStreamNotice(null);
+
+      const controller = new AbortController();
+      streamAbortControllerRef.current = controller;
+
+      const requestId = createIdempotencyKey();
+      const targetSessionId = activeSessionId ? activeSessionId : null;
+      activeRequestIdRef.current = requestId;
+      activeStreamSessionIdRef.current = targetSessionId;
+
+      const userMsgId = `local-user-${requestId}`;
+      const assistantPlaceholderId = `local-assistant-${requestId}`;
+      const startTimestamp = Date.now();
+      let firstTokenRecorded = false;
+      let firstTokenLatencyMs: number | undefined;
+
+      const initialUserMessage: SpokenTranscriptMessage = {
+        id: userMsgId,
+        requestId,
+        role: 'user',
+        content:
+          params.mode === 'VOICE'
+            ? params.fallbackTranscript?.trim() || '음성 입력 인식 중...'
+            : (params.text ?? ''),
+        timestamp: new Date().toISOString(),
+        streamStatus: params.mode === 'VOICE' ? 'STREAMING' : 'COMPLETED',
+        isCompleted: params.mode !== 'VOICE',
+      };
+
+      const initialAssistantMessage: SpokenTranscriptMessage = {
+        id: assistantPlaceholderId,
+        requestId,
+        role: 'assistant',
+        content: '',
+        timestamp: new Date().toISOString(),
+        streamStatus: 'GENERATING',
+        isStreaming: true,
+        isCompleted: false,
+      };
+
+      setMessages((prev) => [...prev, initialUserMessage, initialAssistantMessage]);
+      setEngineState('THINKING');
+
+      const titleHint = params.text ?? params.fallbackTranscript;
+
+      const handlers = {
+        onStart: (event: { requestId: string; sessionId: string; messageId: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          activeStreamSessionIdRef.current = event.sessionId;
+          if (!activeSessionId || activeSessionId !== event.sessionId) {
+            skipNextHistoryLoadSessionRef.current = event.sessionId;
+            upsertSessionFromStart(event.sessionId, titleHint, params.mode);
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantPlaceholderId
+                ? {
+                    ...m,
+                    id: event.messageId,
+                    requestId: event.requestId,
+                    streamStatus: 'GENERATING',
+                    isStreaming: true,
+                  }
+                : m,
+            ),
+          );
+        },
+        onTranscript: (event: { text: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userMsgId
+                ? {
+                    ...m,
+                    content: event.text,
+                    streamStatus: 'COMPLETED',
+                    isCompleted: true,
+                  }
+                : m,
+            ),
+          );
+        },
+        onToken: (event: { token: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          if (!firstTokenRecorded) {
+            firstTokenRecorded = true;
+            firstTokenLatencyMs = Date.now() - startTimestamp;
+            setLastLatencyMs(firstTokenLatencyMs);
+            setEngineState('SPEAKING');
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.requestId === requestId && m.role === 'assistant'
+                ? {
+                    ...m,
+                    content: `${m.content}${event.token}`,
+                    streamStatus: 'STREAMING',
+                    isStreaming: true,
+                  }
+                : m,
+            ),
+          );
+        },
+        onAudio: (event: { chunk: string; mimeType: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          setEngineState('SPEAKING');
+          enqueueAudioChunk(event.chunk, event.mimeType);
+        },
+        onDone: (event: { messageId: string; totalTokens?: number }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          const totalDurationMs = Date.now() - startTimestamp;
+          activeRequestIdRef.current = null;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.requestId === requestId && m.role === 'assistant'
+                ? {
+                    ...m,
+                    id: event.messageId || m.id,
+                    streamStatus: 'COMPLETED',
+                    isStreaming: false,
+                    isCompleted: true,
+                    latencyMs: totalDurationMs,
+                    benchmark: {
+                      firstTokenMs: firstTokenLatencyMs,
+                      totalTokens: event.totalTokens,
+                    },
+                  }
+                : m,
+            ),
+          );
+          if (!isAudioDrainingRef.current && audioQueueRef.current.length === 0) {
+            setEngineState('IDLE');
+          }
+        },
+        onInterrupt: (event: { requestId: string; reason?: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          activeRequestIdRef.current = null;
+          stopAllAudio();
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.requestId === event.requestId && m.role === 'assistant'
+                ? {
+                    ...m,
+                    streamStatus: 'INTERRUPTED',
+                    isStreaming: false,
+                    isCompleted: false,
+                  }
+                : m,
+            ),
+          );
+          setStreamNotice('응답 생성이 중단되었습니다.');
+          setEngineState('IDLE');
+        },
+        onError: (event: { code: string; detail: string; traceId?: string }) => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          activeRequestIdRef.current = null;
+          stopAllAudio();
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.requestId === requestId && m.role === 'assistant'
+                ? {
+                    ...m,
+                    content: m.content || event.detail,
+                    streamStatus: 'FAILED',
+                    traceId: event.traceId,
+                    isStreaming: false,
+                    isCompleted: false,
+                  }
+                : m,
+            ),
+          );
+          setStreamNotice(
+            event.traceId
+              ? `${event.detail} (traceId: ${event.traceId})`
+              : event.detail,
+          );
+          setEngineState('IDLE');
+        },
+        onUnexpectedEof: () => {
+          if (controller.signal.aborted || !isMountedRef.current) {
+            return;
+          }
+          activeRequestIdRef.current = null;
+          setEngineState('IDLE');
+          setStreamNotice(
+            '스트림 연결이 예기치 않게 종료되어 서버 상태에서 대화 이력을 복구했습니다.',
+          );
+
+          const recoverySessionId = activeStreamSessionIdRef.current;
+          if (recoverySessionId) {
+            void fetchAiSessionMessages(recoverySessionId, null, 30)
+              .then((res) => {
+                if (isMountedRef.current) {
+                  setMessages(res.items.map(toSpokenTranscriptMessage));
+                  setNextCursor(res.meta.nextCursor);
+                  setHasMoreMessages(res.meta.hasMore);
+                }
+              })
+              .catch(() => undefined);
+          } else {
+            void reloadSessions();
+          }
+        },
+      };
+
+      try {
+        if (params.mode === 'VOICE' && params.audioBlob) {
+          await streamAiVoice({
+            requestId,
+            sessionId: targetSessionId,
+            audioBlob: params.audioBlob,
+            useRag: true,
+            signal: controller.signal,
+            handlers,
+          });
+        } else {
+          await streamAiChat({
+            requestId,
+            sessionId: targetSessionId,
+            text: params.text ?? '',
+            useRag: true,
+            signal: controller.signal,
+            handlers,
+          });
+        }
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          return;
+        }
+        activeRequestIdRef.current = null;
+        stopAllAudio();
+
+        const detail =
+          err instanceof ApiError
+            ? err.message
+            : 'AI 응답 요청 중 네트워크 오류가 발생했습니다.';
+        const traceId = err instanceof ApiError ? err.traceId : undefined;
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.requestId === requestId && m.role === 'assistant'
+              ? {
+                  ...m,
+                  content: m.content || detail,
+                  streamStatus: 'FAILED',
+                  traceId,
+                  isStreaming: false,
+                  isCompleted: false,
+                }
+              : m,
+          ),
+        );
+        setStreamNotice(traceId ? `${detail} (traceId: ${traceId})` : detail);
+        setEngineState('IDLE');
+      }
+    },
+    [
+      activeSessionId,
+      enqueueAudioChunk,
+      reloadSessions,
+      stopAllAudio,
+      upsertSessionFromStart,
+    ],
+  );
+
+  const sendFollowUpText = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        return;
+      }
+
+      if (isGuest) {
+        stopAllAudio();
+        const { assistantMessage } = appendAiSampleTurn(trimmed);
+        setEngineState('SPEAKING');
+        browserSpeechCancelRef.current = speakBrowserSpeech({
+          text: assistantMessage.content,
+          speed: audioSettings.speechSpeed,
+          voiceName: audioSettings.selectedVoice,
+          onEnd: () => {
+            if (isMountedRef.current) {
+              setIsPlayingAudio(false);
+              setEngineState('IDLE');
+            }
+          },
+          onError: () => {
+            if (isMountedRef.current) {
+              setIsPlayingAudio(false);
+              setEngineState('IDLE');
+            }
+          },
+        }).cancel;
+        setIsPlayingAudio(true);
+        return;
+      }
+
+      await runOwnerStream({ mode: 'CHAT', text: trimmed });
+    },
+    [
+      appendAiSampleTurn,
+      audioSettings.selectedVoice,
+      audioSettings.speechSpeed,
+      isGuest,
+      runOwnerStream,
+      stopAllAudio,
+    ],
+  );
+
+  const startListening = useCallback(async () => {
+    if (audioSettings.isMicMuted) {
+      return;
+    }
+    if (engineState === 'SPEAKING' || engineState === 'THINKING') {
+      interruptSpeech();
+    }
+    setEngineState('LISTENING');
+    await startRecording();
+  }, [audioSettings.isMicMuted, engineState, interruptSpeech, startRecording]);
+
+  const stopListeningAndSend = useCallback(() => {
+    stopRecording(({ audioBlob, recognizedText }) => {
+      const fallbackText = (recognizedText ?? '').trim();
+
+      if (isGuest) {
+        const promptText =
+          fallbackText || '오늘 등록된 일정과 노트 요약을 확인해 줘.';
+        const { assistantMessage } = appendAiSampleTurn(promptText);
+        setEngineState('SPEAKING');
+        browserSpeechCancelRef.current = speakBrowserSpeech({
+          text: assistantMessage.content,
+          speed: audioSettings.speechSpeed,
+          voiceName: audioSettings.selectedVoice,
+          onEnd: () => {
+            if (isMountedRef.current) {
+              setIsPlayingAudio(false);
+              setEngineState('IDLE');
+            }
+          },
+          onError: () => {
+            if (isMountedRef.current) {
+              setIsPlayingAudio(false);
+              setEngineState('IDLE');
+            }
+          },
+        }).cancel;
+        setIsPlayingAudio(true);
+        return;
+      }
+
+      if (audioBlob && audioBlob.size > 0) {
+        void runOwnerStream({
+          mode: 'VOICE',
+          audioBlob,
+          fallbackTranscript: fallbackText || undefined,
+        });
+        return;
+      }
+
+      if (fallbackText) {
+        void runOwnerStream({
+          mode: 'CHAT',
+          text: fallbackText,
+        });
+        return;
+      }
+
+      setEngineState('IDLE');
+    });
+  }, [
+    appendAiSampleTurn,
+    audioSettings.selectedVoice,
+    audioSettings.speechSpeed,
+    isGuest,
+    runOwnerStream,
+    stopRecording,
+  ]);
+
+  const toggleMicMute = useCallback(() => {
+    setAudioSettings((prev) => ({
+      ...prev,
+      isMicMuted: !prev.isMicMuted,
+    }));
+  }, []);
+
+  const setSpeechSpeed = useCallback((speechSpeed: number) => {
+    setAudioSettings((prev) => ({ ...prev, speechSpeed }));
+    if (currentAudioElRef.current) {
+      currentAudioElRef.current.playbackRate = speechSpeed;
+    }
+  }, []);
+
+  const setSelectedVoice = useCallback((selectedVoice: string) => {
+    setAudioSettings((prev) => ({ ...prev, selectedVoice }));
+  }, []);
+
+  const toggleAudioPlayback = useCallback(
+    (_messageId?: string, textToSpeak?: string) => {
+      if (isPlayingAudio) {
+        stopAllAudio();
+        setEngineState('IDLE');
+        return;
+      }
+
+      const content =
+        textToSpeak ??
+        [...messages].reverse().find((m) => m.role === 'assistant')?.content ??
+        '';
+      if (!content) {
+        return;
+      }
+
+      setIsPlayingAudio(true);
+      setEngineState('SPEAKING');
+      browserSpeechCancelRef.current = speakBrowserSpeech({
+        text: content,
+        speed: audioSettings.speechSpeed,
+        voiceName: audioSettings.selectedVoice,
+        onEnd: () => {
+          if (isMountedRef.current) {
+            setIsPlayingAudio(false);
+            setEngineState('IDLE');
+          }
+        },
+        onError: () => {
+          if (isMountedRef.current) {
+            setIsPlayingAudio(false);
+            setEngineState('IDLE');
+          }
+        },
+      }).cancel;
+    },
+    [
+      audioSettings.selectedVoice,
+      audioSettings.speechSpeed,
+      isPlayingAudio,
+      messages,
+      stopAllAudio,
+    ],
+  );
 
   const handleSelectSession = useCallback(
     (sessionId: string) => {
       if (isGuest) {
         return;
       }
-      selectSession(sessionId);
+      streamAbortControllerRef.current?.abort();
+      activeRequestIdRef.current = null;
+      stopAllAudio();
+      setEngineState('IDLE');
+      setStreamNotice(null);
+      setActiveSessionId(sessionId);
     },
-    [isGuest, selectSession],
+    [isGuest, setActiveSessionId, stopAllAudio],
   );
 
-  const handleCreateSession = useCallback(async (): Promise<string> => {
+  const handleCreateSession = useCallback(() => {
     if (isGuest) {
-      resetAiMessages();
-      return GUEST_VIRTUAL_SESSION.id;
+      return;
     }
-    return createNewSession();
-  }, [createNewSession, isGuest, resetAiMessages]);
+    streamAbortControllerRef.current?.abort();
+    activeRequestIdRef.current = null;
+    stopAllAudio();
+    setEngineState('IDLE');
+    setStreamNotice(null);
+    setMessages([]);
+    setNextCursor(null);
+    setHasMoreMessages(false);
+    resetSessionDraft();
+  }, [isGuest, resetSessionDraft, stopAllAudio]);
 
-  const guestMappedMessages = useMemo(
-    () => (isGuest ? mapSandboxAiMessages(sandboxAiMessages) : []),
-    [isGuest, sandboxAiMessages],
+  const guestMappedMessages = useMemo<SpokenTranscriptMessage[]>(
+    () =>
+      guestAiMessages.map((msg) => ({
+        id: msg.id,
+        role: msg.role,
+        content: msg.content,
+        timestamp: msg.createdAt,
+        streamStatus: 'COMPLETED',
+        isCompleted: true,
+      })),
+    [guestAiMessages],
   );
 
   const guestSessions = useMemo(
@@ -809,6 +950,15 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
     setActiveSessionId,
     selectSession: handleSelectSession,
     messages: isGuest ? guestMappedMessages : messages,
+    isLoadingSessions,
+    isLoadingMessages,
+    hasMoreMessages,
+    loadOlderMessages,
+    sessionError,
+    streamNotice,
+    clearStreamNotice,
+    reloadSessions,
+    markMessageSaved,
     audioSettings,
     isPlayingAudio,
     toggleMicMute,

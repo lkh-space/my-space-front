@@ -8,127 +8,188 @@ import { guestSandboxStore } from '../../entities/sandbox';
 import { ToastProvider } from '../../shared/ui';
 import { AiWorkspacePage } from './AiWorkspacePage';
 
-const guestUser: CurrentUser = {
-  username: 'guest',
-  displayName: 'Guest Reviewer',
-  role: 'GUEST',
-};
-
-describe('AiWorkspacePage Component', () => {
+describe('AiWorkspacePage', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.restoreAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
   afterEach(() => {
-    vi.clearAllTimers();
-    vi.useRealTimers();
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('페이지 마운트 시 좌측 대화 이력·중앙 제어 코어·우측 대화 기록 패널이 정상 렌더링되어야 한다', () => {
+  it('페이지 마운트 시 좌측 대화 이력·중앙 제어 코어·우측 대화 기록 패널이 정상 렌더링되어야 한다', async () => {
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValueOnce({
+      items: [],
+      meta: { currentPage: 1, limit: 20, totalCount: 0, totalPages: 0 },
+    });
+
     render(<AiWorkspacePage />);
 
-    // 좌측 세션 목록
-    expect(screen.getByText('대화 이력')).toBeTruthy();
-
-    // 중앙 스테이지 (한국어 v2 톤, 하드코딩 가짜 지연 수치 미노출)
-    expect(screen.getAllByText('AI 어시스턴트').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('실시간 스트림 연결됨')).toBeTruthy();
-    expect(screen.getByText('홈랩 컨텍스트 연동')).toBeTruthy();
-    expect(screen.queryByText(/42ms/)).toBeNull();
-    expect(screen.queryByText('98.4% SYNAPSE')).toBeNull();
-
-    // 오디오 컨트롤 및 PTT
-    expect(screen.getByText('길게 눌러 말하기 (Space)')).toBeTruthy();
-    expect(screen.getByText('마이크 음소거')).toBeTruthy();
-    expect(screen.getByText('발화 중단')).toBeTruthy();
-
-    // 우측 패널
-    expect(screen.getByRole('heading', { name: '대화 기록' })).toBeTruthy();
-    expect(screen.getByText('RAG · 음성')).toBeTruthy();
+    expect(screen.getByLabelText('대화 이력')).toBeTruthy();
     expect(
-      screen.getByPlaceholderText('메시지를 입력하거나 후속 질문을 보내세요...'),
+      screen.getByLabelText('AI 어시스턴트 제어 및 음성 스테이지'),
     ).toBeTruthy();
+    expect(screen.getByLabelText('실시간 AI 대화 및 응답 기록')).toBeTruthy();
+    expect(screen.getByLabelText('후속 질문 입력')).toBeTruthy();
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
+    expect(screen.getByText('대화 기록')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(aiClient.fetchAiSessions).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it('후속 질문 전송 시 메시지 목록에 추가되고 스트리밍 응답이 표출되어야 한다', () => {
-    render(<AiWorkspacePage />);
+  it('후속 질문 전송 시 v2 SSE 응답이 완료되고 노트로 저장 시 saveAiMessageToMarkdown이 호출되어야 한다', async () => {
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValueOnce({
+      items: [],
+      meta: { currentPage: 1, limit: 20, totalCount: 0, totalPages: 0 },
+    });
+    vi.spyOn(aiClient, 'fetchAiSessionMessages').mockResolvedValue({
+      items: [],
+      meta: { nextCursor: null, hasMore: false },
+    });
 
-    const input = screen.getByPlaceholderText(
-      '메시지를 입력하거나 후속 질문을 보내세요...',
+    vi.spyOn(aiClient, 'streamAiChat').mockImplementationOnce(
+      async ({ requestId, handlers }) => {
+        handlers.onStart?.({
+          requestId,
+          sessionId: 'sess-created-1',
+          messageId: 'msg-assistant-1',
+        });
+        handlers.onToken?.({ token: '내 일정과 문서를 요약했습니다.' });
+        handlers.onDone?.({
+          messageId: 'msg-assistant-1',
+          totalTokens: 5,
+        });
+      },
     );
-    fireEvent.change(input, { target: { value: 'Analyze thread stalls' } });
-    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
-    expect(screen.getByText('Analyze thread stalls')).toBeTruthy();
-  });
-
-  it('Alt+M 단축키 입력 시 마이크 음소거가 토글되어야 한다', () => {
-    render(<AiWorkspacePage />);
-
-    expect(screen.getByText('마이크 음소거')).toBeTruthy();
-
-    fireEvent.keyDown(window, { key: 'm', code: 'KeyM', altKey: true });
-    expect(screen.getByText('음소거 해제')).toBeTruthy();
-
-    fireEvent.keyDown(window, { key: 'm', code: 'KeyM', altKey: true });
-    expect(screen.getByText('마이크 음소거')).toBeTruthy();
-  });
-
-  it('라우터 환경에서 좌측 세션 클릭 시 ?session= 쿼리 파라미터와 활성 세션이 동기화되어야 한다', async () => {
-    vi.useRealTimers();
-    vi.spyOn(aiClient, 'fetchNeuralSessions').mockResolvedValueOnce([
-      {
-        id: 'sess-1',
-        title: '인프라 점검 세션',
-        status: 'LIVE',
-        createdAt: '2026-11-22T09:00:00.000Z',
-        updatedAt: '2026-11-22T09:00:00.000Z',
-      },
-      {
-        id: 'sess-2',
-        title: '노트 요약 세션',
-        status: 'idle',
-        createdAt: '2026-11-22T08:00:00.000Z',
-        updatedAt: '2026-11-22T08:00:00.000Z',
-      },
-    ]);
-
-    const LocationTracker = () => {
-      const loc = useLocation();
-      return <div data-testid="ai-loc">{`${loc.pathname}${loc.search}`}</div>;
-    };
+    const saveSpy = vi
+      .spyOn(aiClient, 'saveAiMessageToMarkdown')
+      .mockResolvedValueOnce({ documentId: 'doc-saved-1', version: 1 });
 
     render(
-      <MemoryRouter initialEntries={['/spaces/ai?session=sess-2']}>
-        <LocationTracker />
+      <ToastProvider>
         <AiWorkspacePage />
-      </MemoryRouter>,
+      </ToastProvider>,
     );
 
-    expect(await screen.findByText('인프라 점검 세션')).toBeTruthy();
-    expect(screen.getByText('노트 요약 세션')).toBeTruthy();
-    expect(screen.getByTestId('ai-loc').textContent).toBe('/spaces/ai?session=sess-2');
+    const input = screen.getByLabelText('후속 질문 입력');
+    fireEvent.change(input, {
+      target: { value: '오늘 할 일을 정리해줘' },
+    });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
-    fireEvent.click(screen.getByText('인프라 점검 세션'));
+    expect(
+      (await screen.findAllByText('오늘 할 일을 정리해줘')).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      await screen.findByText('내 일정과 문서를 요약했습니다.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText('노트로 저장'));
+
     await waitFor(() => {
-      expect(screen.getByTestId('ai-loc').textContent).toBe(
-        '/spaces/ai?session=sess-1',
+      expect(saveSpy).toHaveBeenCalledWith(
+        'msg-assistant-1',
+        expect.objectContaining({ folderId: null }),
+        expect.any(String),
       );
     });
   });
 
-  it('GUEST 모드에서는 AI 서버/WebSocket 호출 없이 체험 모의 응답을 제공하고 마크다운 저장 시 인메모리 샌드박스에만 기록한다', async () => {
-    vi.useRealTimers();
+  it('Alt+M 단축키 입력 시 마이크 음소거가 토글되어야 한다', async () => {
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValueOnce({
+      items: [],
+      meta: { currentPage: 1, limit: 20, totalCount: 0, totalPages: 0 },
+    });
+
+    render(<AiWorkspacePage />);
+
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'm', altKey: true });
+    expect(screen.getByText('음소거 해제')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'm', altKey: true });
+    expect(screen.getByText('마이크 음소거')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(aiClient.fetchAiSessions).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('라우터 환경에서 좌측 세션 클릭 시 ?session= 쿼리 파라미터와 활성 세션이 동기화되어야 한다', async () => {
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValueOnce({
+      items: [
+        {
+          id: 'session-alpha',
+          title: '첫 번째 세션',
+          mode: 'CHAT',
+          updatedAt: '2026-11-26T09:00:00.000Z',
+        },
+        {
+          id: 'session-beta',
+          title: '두 번째 세션',
+          mode: 'CHAT',
+          updatedAt: '2026-11-26T09:10:00.000Z',
+        },
+      ],
+      meta: { currentPage: 1, limit: 20, totalCount: 2, totalPages: 1 },
+    });
+
+    const fetchMsgsSpy = vi
+      .spyOn(aiClient, 'fetchAiSessionMessages')
+      .mockResolvedValue({
+        items: [],
+        meta: { nextCursor: null, hasMore: false },
+      });
+
+    const LocationProbe = () => {
+      const location = useLocation();
+      return <div data-testid="location-search">{location.search}</div>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/ai']}>
+        <AiWorkspacePage />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('두 번째 세션')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent).toBe(
+        '?session=session-alpha',
+      );
+    });
+
+    fireEvent.click(screen.getByText('두 번째 세션'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent).toBe(
+        '?session=session-beta',
+      );
+      expect(fetchMsgsSpy).toHaveBeenCalledWith(
+        'session-beta',
+        null,
+        30,
+        expect.any(AbortSignal),
+      );
+    });
+  });
+
+  it('GUEST 모드에서는 AI 서버 호출 없이 체험 모의 응답을 제공하고 마크다운 저장 시 인메모리 샌드박스에만 기록한다', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
     guestSandboxStore.setGuestMode(true);
     guestSandboxStore.resetToInitialSeed();
-    window.localStorage.clear();
 
-    const fetchMock = vi.fn(() => {
-      throw new Error('GUEST 모드에서 AI/노트 서버 API가 호출되었습니다.');
-    });
-    const originalFetch = global.fetch;
-    global.fetch = fetchMock as unknown as typeof fetch;
+    const guestUser: CurrentUser = {
+      username: 'guest-ai-1',
+      email: 'guest@my-space.local',
+      displayName: '방문자',
+      role: 'GUEST',
+    };
 
     try {
       const initialNoteCount = guestSandboxStore.getSnapshot().notes.length;
@@ -144,83 +205,84 @@ describe('AiWorkspacePage Component', () => {
       expect(
         screen.getByText('방문자 체험 AI 모의 어시스턴트'),
       ).toBeTruthy();
-      expect(screen.getByText('체험 모의 응답 대기')).toBeTruthy();
-      expect(fetchMock).not.toHaveBeenCalled();
 
-      // 질문 전송 -> 인메모리 사전 정의 모의 응답 출력
-      const input = screen.getByPlaceholderText(
-        '메시지를 입력하거나 후속 질문을 보내세요...',
-      );
-      fireEvent.change(input, { target: { value: '노트 관리 방법 알려줘' } });
+      const input = screen.getByLabelText('후속 질문 입력');
+      fireEvent.change(input, {
+        target: { value: '게스트 샌드박스 테스트 질문' },
+      });
       fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
-      expect(screen.getByText('노트 관리 방법 알려줘')).toBeTruthy();
       expect(
-        screen.getByText(/인메모리 샌드박스 노트에 임시 저장/),
+        await screen.findByText('게스트 샌드박스 테스트 질문'),
       ).toBeTruthy();
 
-      // 노트로 저장 -> GuestSandboxStore.notes에 저장되고 localStorage는 비어 있어야 함
-      const saveButtons = screen.getAllByRole('button', {
-        name: /노트로 저장/i,
+      const saveButtons = await screen.findAllByText('노트로 저장');
+      fireEvent.click(saveButtons[0]);
+
+      await waitFor(() => {
+        expect(guestSandboxStore.getSnapshot().notes.length).toBe(
+          initialNoteCount + 1,
+        );
       });
-      fireEvent.click(saveButtons[saveButtons.length - 1]);
-
-      expect(guestSandboxStore.getSnapshot().notes.length).toBe(
-        initialNoteCount + 1,
-      );
-      expect(window.localStorage.length).toBe(0);
-      expect(fetchMock).not.toHaveBeenCalled();
       expect(
-        await screen.findByText(
-          '체험 데이터가 임시 반영되었습니다. (서버 미저장)',
-        ),
+        screen.getByText('체험 데이터가 임시 반영되었습니다. (서버 미저장)'),
       ).toBeTruthy();
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
-      global.fetch = originalFetch;
       guestSandboxStore.setGuestMode(false);
       guestSandboxStore.resetToInitialSeed();
     }
   });
 
   it('세션 전환 시 registerSessionCleanup 실행으로 진행 중인 AI SSE 스트림을 중단하고 이후 토큰을 무시해야 한다', async () => {
-    vi.useRealTimers();
-    vi.spyOn(authApi, 'fetchCurrentUser')
-      .mockResolvedValueOnce({
-        username: 'owner-1',
-        displayName: 'Owner 1',
-        role: 'OWNER',
-      })
-      .mockResolvedValueOnce({
-        username: 'owner-2',
-        displayName: 'Owner 2',
-        role: 'OWNER',
-      });
+    const ownerUser: CurrentUser = {
+      username: 'owner-1',
+      email: 'owner@my-space.local',
+      displayName: 'Owner',
+      role: 'OWNER',
+    };
+    vi.spyOn(authApi, 'fetchCurrentUser').mockResolvedValue(ownerUser);
+    vi.spyOn(authApi, 'performLogout').mockResolvedValue(undefined);
 
-    vi.spyOn(aiClient, 'fetchNeuralSessions').mockResolvedValue([
-      {
-        id: 'sess-a',
-        title: '기존 세션',
-        status: 'LIVE',
-        createdAt: '2026-11-22T09:00:00.000Z',
-        updatedAt: '2026-11-22T09:00:00.000Z',
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValue({
+      items: [
+        {
+          id: 'session-1',
+          title: '기존 세션',
+          mode: 'CHAT',
+          updatedAt: '2026-11-26T09:00:00.000Z',
+        },
+      ],
+      meta: { currentPage: 1, limit: 20, totalCount: 1, totalPages: 1 },
+    });
+    vi.spyOn(aiClient, 'fetchAiSessionMessages').mockResolvedValue({
+      items: [],
+      meta: { nextCursor: null, hasMore: false },
+    });
+
+    const captured: {
+      handlers?: Parameters<typeof aiClient.streamAiChat>[0]['handlers'];
+      signal?: AbortSignal;
+    } = {};
+    vi.spyOn(aiClient, 'streamAiChat').mockImplementationOnce(
+      ({ handlers, signal, requestId }) => {
+        captured.handlers = handlers;
+        captured.signal = signal;
+        handlers.onStart?.({
+          requestId,
+          sessionId: 'session-1',
+          messageId: 'msg-abort',
+        });
+        handlers.onToken?.({ token: '전환 전 첫 토큰' });
+        return new Promise(() => undefined);
       },
-    ]);
-
-    let capturedSignal: AbortSignal | undefined;
-    let capturedOnToken: ((delta: string) => void) | undefined;
-    const streamSpy = vi
-      .spyOn(aiClient, 'streamJarvisVoice')
-      .mockImplementation(async ({ signal, handlers }) => {
-        capturedSignal = signal;
-        capturedOnToken = handlers?.onToken;
-        return new Promise<void>(() => undefined);
-      });
+    );
 
     const SessionSwitchButton = () => {
-      const { refetch } = useCurrentUser();
+      const { logout } = useCurrentUser();
       return (
-        <button type="button" onClick={() => void refetch()}>
-          세션 전환
+        <button type="button" onClick={() => void logout()}>
+          세션 전환 트리거
         </button>
       );
     };
@@ -236,25 +298,19 @@ describe('AiWorkspacePage Component', () => {
 
     expect(await screen.findByText('기존 세션')).toBeTruthy();
 
-    const input = screen.getByPlaceholderText(
-      '메시지를 입력하거나 후속 질문을 보내세요...',
-    );
-    fireEvent.change(input, { target: { value: '세션 가드 질문' } });
+    const input = screen.getByLabelText('후속 질문 입력');
+    fireEvent.change(input, { target: { value: '세션 전환 전 질의' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 
-    await waitFor(() => {
-      expect(streamSpy).toHaveBeenCalledTimes(1);
-    });
-    expect(capturedSignal?.aborted).toBe(false);
+    expect(await screen.findByText('전환 전 첫 토큰')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '세션 전환' }));
+    fireEvent.click(screen.getByText('세션 전환 트리거'));
 
     await waitFor(() => {
-      expect(capturedSignal?.aborted).toBe(true);
+      expect(captured.signal?.aborted).toBe(true);
     });
 
-    capturedOnToken?.('이전 세션 지연 토큰');
-    await Promise.resolve();
-    expect(screen.queryByText(/이전 세션 지연 토큰/)).toBeNull();
+    captured.handlers?.onToken?.({ token: '전환 후 무시될 토큰' });
+    expect(screen.queryByText(/전환 후 무시될 토큰/)).toBeNull();
   });
 });

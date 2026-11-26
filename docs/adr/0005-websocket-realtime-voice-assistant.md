@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0006
 date: 2026-10-28
 decision-makers: [Keunhyeok Lim, AI Assistant]
 ---
