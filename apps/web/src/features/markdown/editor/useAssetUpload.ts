@@ -1,28 +1,30 @@
 import { useState, useCallback } from 'react';
 import { uploadAsset } from '../../../entities/markdown';
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MiB
 const ALLOWED_TYPES = [
   'image/png',
   'image/jpeg',
   'image/jpg',
   'image/webp',
-  'image/svg+xml',
-  'image/gif',
 ];
 
 interface UseAssetUploadOptions {
+  documentId?: string;
   onInsertMarkdown: (markdownText: string) => void;
 }
 
-export function useAssetUpload({ onInsertMarkdown }: UseAssetUploadOptions) {
+export function useAssetUpload({
+  documentId,
+  onInsertMarkdown,
+}: UseAssetUploadOptions) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const processAndUploadFile = useCallback(
     async (file: File) => {
       if (!ALLOWED_TYPES.includes(file.type)) {
-        setUploadError('지원하지 않는 이미지 형식입니다. (PNG, JPG, WebP, SVG, GIF 지원)');
+        setUploadError('지원하지 않는 이미지 형식입니다. (PNG, JPEG, WebP 지원)');
         return;
       }
       if (file.size > MAX_FILE_SIZE) {
@@ -34,8 +36,8 @@ export function useAssetUpload({ onInsertMarkdown }: UseAssetUploadOptions) {
       setUploadError(null);
 
       try {
-        const result = await uploadAsset(file);
-        const imageMarkdown = `\n![${result.filename || 'image'}](${result.url})\n`;
+        const result = await uploadAsset(file, documentId);
+        const imageMarkdown = `\n![${result.filename || file.name || 'image'}](${result.url})\n`;
         onInsertMarkdown(imageMarkdown);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.';
@@ -44,7 +46,7 @@ export function useAssetUpload({ onInsertMarkdown }: UseAssetUploadOptions) {
         setIsUploading(false);
       }
     },
-    [onInsertMarkdown],
+    [documentId, onInsertMarkdown],
   );
 
   const handlePaste = useCallback(

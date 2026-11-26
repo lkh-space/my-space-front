@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, CurrentUser, useCurrentUser } from '../../entities/auth';
 import * as authApi from '../../entities/auth/api/authApi';
 import { guestSandboxStore } from '../../entities/sandbox';
+import { ApiError } from '../../shared/api';
 import { ToastProvider } from '../../shared/ui';
 import { MarkdownDocsPage } from './MarkdownDocsPage';
 
@@ -46,12 +47,20 @@ vi.mock('../../entities/markdown', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../entities/markdown')>();
   const fetchFolders = vi.fn().mockResolvedValue(mockFolders);
   const fetchTags = vi.fn().mockResolvedValue(mockTags);
-  const fetchDocuments = vi.fn().mockResolvedValue({ items: mockDocs, total: 1 });
+  const fetchDocuments = vi.fn().mockResolvedValue({
+    items: mockDocs,
+    meta: { currentPage: 1, limit: 20, totalCount: 1, totalPages: 1 },
+    total: 1,
+    page: 1,
+    limit: 20,
+    totalPages: 1,
+  });
   const fetchDocument = vi.fn().mockResolvedValue(mockDocDetail);
   const searchDocuments = vi.fn().mockResolvedValue({ items: [], total: 0 });
   const deleteDocument = vi.fn().mockResolvedValue(undefined);
-  const createDocument = vi.fn().mockResolvedValue({ id: 'new-doc', title: '새 문서' });
-  const updateDocument = vi.fn().mockResolvedValue({ id: 'doc-1', title: '시스템 아키텍처 명세서' });
+  const createDocument = vi.fn().mockResolvedValue({ documentId: 'new-doc', version: 1 });
+  const updateDocument = vi.fn().mockResolvedValue({ documentId: 'doc-1', version: 3 });
+  const exportDocumentPdf = vi.fn().mockResolvedValue(undefined);
   const exportPdf = vi.fn().mockResolvedValue(undefined);
   const downloadMarkdown = vi.fn();
 
@@ -65,6 +74,7 @@ vi.mock('../../entities/markdown', async (importOriginal) => {
     deleteDocument,
     createDocument,
     updateDocument,
+    exportDocumentPdf,
     exportPdf,
     downloadMarkdown,
     markdownApi: {
@@ -80,6 +90,7 @@ vi.mock('../../entities/markdown', async (importOriginal) => {
       deleteDocument,
       createDocument,
       updateDocument,
+      exportDocumentPdf,
       exportPdf,
       downloadMarkdown,
     },
@@ -194,15 +205,8 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
     it('/docs/new 에서 저장 버튼 클릭 시 createDocument가 호출되어야 한다', async () => {
       const markdown = await import('../../entities/markdown');
       const createSpy = vi.spyOn(markdown, 'createDocument').mockResolvedValueOnce({
-        id: 'new-doc-123',
-        title: '새 문서',
-        folderId: null,
-        tags: [],
-        content: '',
-        currentVersion: 1,
-        frontmatter: {},
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        documentId: 'new-doc-123',
+        version: 1,
       });
 
       render(
@@ -225,18 +229,11 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       });
     }, 15000);
 
-    it('/docs/doc-1/edit 에서 수정 후 저장 클릭 시 updateDocument가 호출되어야 한다', async () => {
+    it('/docs/doc-1/edit 에서 수정 후 저장 클릭 시 updateDocument가 expectedVersion과 Idempotency-Key로 호출되어야 한다', async () => {
       const markdown = await import('../../entities/markdown');
       const updateSpy = vi.spyOn(markdown, 'updateDocument').mockResolvedValueOnce({
-        id: 'doc-1',
-        title: '수정된 아키텍처 명세서',
-        folderId: 'f-1',
-        tags: ['architecture'],
-        content: '수정된 내용',
-        currentVersion: 3,
-        frontmatter: {},
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        documentId: 'doc-1',
+        version: 3,
       });
 
       render(
@@ -247,18 +244,122 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         </MemoryRouter>
       );
 
-      const saveBtn = await screen.findByRole(
-        'button',
-        { name: /저장 \(Save\)/i },
+      const titleInput = await screen.findByPlaceholderText(
+        '문서 제목 입력...',
+        undefined,
         { timeout: 10000 },
       );
+      await waitFor(() => {
+        expect((titleInput as HTMLInputElement).value).toBe(
+          '시스템 아키텍처 명세서',
+        );
+      });
+
+      const saveBtn = screen.getByRole('button', { name: /저장 \(Save\)/i });
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
-        expect(updateSpy).toHaveBeenCalledWith('doc-1', expect.objectContaining({
-          folderId: 'f-1',
-        }));
+        expect(updateSpy).toHaveBeenCalledWith(
+          'doc-1',
+          expect.objectContaining({
+            folderId: 'f-1',
+            expectedVersion: 2,
+          }),
+          expect.objectContaining({
+            idempotencyKey: expect.any(String),
+          }),
+        );
       });
+    });
+
+    it('저장 실패 후 동일 초안으로 재시도 시 동일한 Idempotency-Key를 재사용하고, 409 충돌 시 초안을 보존한 채 최신 버전 기준으로 재저장할 수 있어야 한다', async () => {
+      const markdown = await import('../../entities/markdown');
+      const updateSpy = vi
+        .spyOn(markdown, 'updateDocument')
+        .mockRejectedValueOnce(
+          new ApiError({
+            status: 409,
+            code: 'ERR_REQUEST_IN_PROGRESS',
+            detail: '요청이 처리 중입니다.',
+          }),
+        )
+        .mockRejectedValueOnce(
+          new ApiError({
+            status: 409,
+            code: 'ERR_NOTE_VERSION_CONFLICT',
+            detail: '문서 버전이 충돌했습니다.',
+          }),
+        )
+        .mockResolvedValueOnce({
+          documentId: 'doc-1',
+          version: 5,
+        });
+
+      const fetchSpy = vi
+        .spyOn(markdown, 'fetchDocument')
+        .mockResolvedValueOnce({
+          ...mockDocDetail,
+          currentVersion: 2,
+        })
+        .mockResolvedValueOnce({
+          id: 'doc-1',
+          title: '서버에서 먼저 수정된 제목',
+          folderId: 'f-1',
+          tags: ['architecture'],
+          body: '# 서버 최신 본문 v4',
+          content: '# 서버 최신 본문 v4',
+          currentVersion: 4,
+          frontmatter: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+
+      render(
+        <MemoryRouter initialEntries={['/docs/doc-1/edit']}>
+          <ToastProvider>
+            <Routes>
+              <Route path="docs/*" element={<MarkdownDocsPage />} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+
+      const titleInput = await screen.findByPlaceholderText('문서 제목 입력...');
+      await waitFor(() => {
+        expect((titleInput as HTMLInputElement).value).toBe('시스템 아키텍처 명세서');
+      });
+      fireEvent.change(titleInput, { target: { value: '내 로컬 편집 초안' } });
+
+      // 1차 저장: ERR_REQUEST_IN_PROGRESS 실패
+      const saveBtn = screen.getByRole('button', { name: /저장 \(Save\)/i });
+      fireEvent.click(saveBtn);
+      await waitFor(() => {
+        expect(screen.getAllByText('요청이 처리 중입니다.').length).toBeGreaterThan(0);
+      });
+
+      // 2차 재시도: 동일 본문이므로 동일 Idempotency-Key 재사용 후 409 버전 충돌 발생
+      fireEvent.click(screen.getByRole('button', { name: /다시 시도/ }));
+      await waitFor(() => {
+        expect(screen.getByText(/버전 충돌 감지 \(서버 최신 v4 \/ 편집 기준 v2\)/)).toBeTruthy();
+      });
+
+      const firstKey = updateSpy.mock.calls[0]?.[2]?.idempotencyKey;
+      const secondKey = updateSpy.mock.calls[1]?.[2]?.idempotencyKey;
+      expect(firstKey).toBeTruthy();
+      expect(secondKey).toBe(firstKey);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      // 사용자 초안 제목 보존 확인
+      expect((titleInput as HTMLInputElement).value).toBe('내 로컬 편집 초안');
+
+      // 충돌 해결: '내 초안으로 다시 저장 (v4 기준)' 클릭 → 새 키 & expectedVersion: 4
+      fireEvent.click(screen.getByRole('button', { name: /내 초안으로 다시 저장 \(v4 기준\)/ }));
+      await waitFor(() => {
+        expect(updateSpy).toHaveBeenCalledTimes(3);
+      });
+      const thirdCall = updateSpy.mock.calls[2];
+      expect(thirdCall?.[1].expectedVersion).toBe(4);
+      expect(thirdCall?.[1].title).toBe('내 로컬 편집 초안');
+      expect(thirdCall?.[2]?.idempotencyKey).not.toBe(firstKey);
     });
 
     it('저장 실패 시 alert 호출 없이 지속 오류 배너를 표시하고 버튼이 다시 활성화되어야 한다', async () => {
@@ -295,15 +396,8 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
     it('v2 3종 뷰 모드(편집/분할/미리보기) 전환 및 /spaces/notes 베이스 경로 유지가 동작해야 한다', async () => {
       const markdown = await import('../../entities/markdown');
       vi.spyOn(markdown, 'createDocument').mockResolvedValueOnce({
-        id: 'v2-doc-1',
-        title: '새 문서',
-        folderId: null,
-        tags: [],
-        content: '# 테스트',
-        currentVersion: 1,
-        frontmatter: {},
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        documentId: 'v2-doc-1',
+        version: 1,
       });
 
       const { container } = render(
@@ -453,6 +547,20 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
       },
     ]);
     vi.spyOn(markdown, 'compareRevisions').mockResolvedValueOnce({
+      from: {
+        version: 1,
+        title: '초안',
+        createdAt: new Date().toISOString(),
+        body: 'v1 content',
+        content: 'v1 content',
+      },
+      to: {
+        version: 2,
+        title: '2차 수정',
+        createdAt: new Date().toISOString(),
+        body: 'v2 content',
+        content: 'v2 content',
+      },
       baseVersion: 2,
       baseContent: 'v2 content',
       targetVersion: 1,
@@ -542,10 +650,7 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
         role: 'OWNER',
       });
 
-    vi.spyOn(markdown, 'fetchDocuments').mockImplementation(async (params) => {
-      if (params?.tag === '__untagged__') {
-        return { items: [], total: 0, page: 1, limit: 1, totalPages: 0 };
-      }
+    vi.spyOn(markdown, 'fetchDocuments').mockImplementation(async () => {
       listCallCount += 1;
       if (listCallCount === 1) {
         return new Promise((resolve) => {
@@ -565,6 +670,12 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
             updatedAt: new Date().toISOString(),
           },
         ],
+        meta: {
+          currentPage: 1,
+          limit: 50,
+          totalCount: 1,
+          totalPages: 1,
+        },
         total: 1,
         page: 1,
         limit: 50,
@@ -617,6 +728,12 @@ describe('MarkdownDocsPage Component & Sub-routing', () => {
           updatedAt: new Date().toISOString(),
         },
       ],
+      meta: {
+        currentPage: 1,
+        limit: 50,
+        totalCount: 1,
+        totalPages: 1,
+      },
       total: 1,
       page: 1,
       limit: 50,

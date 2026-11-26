@@ -21,6 +21,7 @@ import {
 } from '../../../entities/markdown';
 import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { FolderFormModal } from '../../../features/markdown/folder/FolderFormModal';
+import { ApiError } from '../../../shared/api';
 import { Button, InlineCallout, ModalDialog, useOptionalToast } from '../../../shared/ui';
 import { DocumentInspector } from '../components/DocumentInspector';
 import { LibrarySidebar } from '../components/LibrarySidebar';
@@ -101,6 +102,7 @@ export const DocumentLibraryView: React.FC = () => {
   const [pendingDelete, setPendingDelete] = useState<{
     type: 'doc' | 'folder';
     id: string;
+    expectedVersion?: number;
   } | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
@@ -209,17 +211,15 @@ export const DocumentLibraryView: React.FC = () => {
     }
     const capturedGen = sessionGenRef.current;
     try {
-      const [foldersRes, tagsRes, untaggedDocsRes] = await Promise.all([
+      const [foldersRes, tagsRes] = await Promise.all([
         fetchFolders().catch(() => []),
         fetchTags().catch(() => []),
-        fetchDocuments({ tag: '__untagged__', limit: 1 }).catch(() => ({ total: 0 })),
       ]);
       if (sessionGenRef.current !== capturedGen) {
         return;
       }
       setFolders(foldersRes);
       setTags(tagsRes);
-      setUntaggedCount(untaggedDocsRes.total);
     } catch {
       // 무시
     }
@@ -245,14 +245,15 @@ export const DocumentLibraryView: React.FC = () => {
         const searchRes = await searchDocuments(debouncedSearchQuery);
         if (isStale()) return;
         const mapped: DocumentSummary[] = searchRes.items.map((item) => ({
-          id: item.id,
+          id: item.documentId || item.id,
           title: item.title,
-          folderId: item.folderId,
+          folderId: item.folderId ?? null,
           folderName: null,
-          currentVersion: 1,
-          tags: item.tags,
-          createdAt: item.updatedAt,
-          updatedAt: item.updatedAt,
+          currentVersion: item.revision,
+          tags: item.tags ?? [],
+          createdAt: item.updatedAt ?? new Date().toISOString(),
+          updatedAt: item.updatedAt ?? new Date().toISOString(),
+          snippet: item.snippet,
         }));
         setDocuments(mapped);
         setSelectedDocId((prevId) =>
@@ -263,16 +264,40 @@ export const DocumentLibraryView: React.FC = () => {
       } else {
         const docsRes = await fetchDocuments({
           folderId: selectedFolderId,
-          tag: selectedTag || undefined,
-          sortBy,
+          tag:
+            selectedTag && selectedTag !== '__untagged__'
+              ? selectedTag
+              : undefined,
           limit: 50,
         });
         if (isStale()) return;
-        setDocuments(docsRes.items);
+
+        if (!selectedTag && !selectedFolderId) {
+          setUntaggedCount(
+            docsRes.items.filter((doc) => doc.tags.length === 0).length,
+          );
+        }
+
+        const filteredItems =
+          selectedTag === '__untagged__'
+            ? docsRes.items.filter((doc) => doc.tags.length === 0)
+            : docsRes.items;
+
+        const sortedItems = [...filteredItems].sort((a, b) => {
+          if (sortBy === 'title') {
+            return a.title.localeCompare(b.title);
+          }
+          if (sortBy === 'createdAt') {
+            return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+          }
+          return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+        });
+
+        setDocuments(sortedItems);
         setSelectedDocId((prevId) =>
-          prevId && docsRes.items.some((d) => d.id === prevId)
+          prevId && sortedItems.some((d) => d.id === prevId)
             ? prevId
-            : docsRes.items[0]?.id ?? null,
+            : sortedItems[0]?.id ?? null,
         );
       }
     } catch {
@@ -431,7 +456,7 @@ export const DocumentLibraryView: React.FC = () => {
         if (sessionGenRef.current !== capturedGen) return;
         await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
         if (sessionGenRef.current !== capturedGen) return;
-        setSelectedDocId(created.id);
+        setSelectedDocId(created.documentId);
       }
     } catch (err: unknown) {
       if (sessionGenRef.current !== capturedGen) return;
@@ -459,9 +484,17 @@ export const DocumentLibraryView: React.FC = () => {
         return;
       }
       setActionError(null);
-      setPendingDelete({ type: 'doc', id });
+      const targetVersion =
+        selectedDocDetail?.id === id
+          ? selectedDocDetail.currentVersion
+          : documents.find((d) => d.id === id)?.currentVersion ?? 1;
+      setPendingDelete({
+        type: 'doc',
+        id,
+        expectedVersion: targetVersion,
+      });
     },
-    [isGuest, sandboxDeleteNote, toast],
+    [documents, isGuest, sandboxDeleteNote, selectedDocDetail, toast],
   );
 
   // 폴더 삭제
@@ -485,7 +518,10 @@ export const DocumentLibraryView: React.FC = () => {
     setIsConfirmingDelete(true);
     try {
       if (pendingDelete.type === 'doc') {
-        await deleteDocument(pendingDelete.id);
+        await deleteDocument(
+          pendingDelete.id,
+          pendingDelete.expectedVersion ?? 1,
+        );
         if (sessionGenRef.current !== capturedGen) return;
         setSelectedDocId((prev) => (prev === pendingDelete.id ? null : prev));
         setPendingDelete(null);
@@ -517,6 +553,12 @@ export const DocumentLibraryView: React.FC = () => {
       setPendingDelete(null);
       setActionError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
+      if (
+        err instanceof ApiError &&
+        (err.statusCode === 404 || err.statusCode === 409)
+      ) {
+        await Promise.all([reloadFoldersAndTags(), reloadDocuments()]);
+      }
     } finally {
       if (sessionGenRef.current === capturedGen) {
         setIsConfirmingDelete(false);
@@ -842,9 +884,11 @@ export const DocumentLibraryView: React.FC = () => {
           {displayedDocuments.map((doc) => {
             const isSelected = selectedDocId === doc.id;
             const isDetailLoaded = doc.id === selectedDocId && selectedDocDetail;
-            const snippet = isDetailLoaded
-              ? selectedDocDetail.content.replace(/^#+[^\r\n]*/gm, '').trim().slice(0, 140)
-              : t('markdownDocs.library.defaultSnippet');
+            const snippet = doc.snippet
+              ? doc.snippet.replace(/<\/?mark>/gi, '')
+              : isDetailLoaded
+                ? selectedDocDetail.content.replace(/^#+[^\r\n]*/gm, '').trim().slice(0, 140)
+                : t('markdownDocs.library.defaultSnippet');
             const wordCountLabel = isDetailLoaded
               ? `${(selectedDocDetail.content.trim() ? selectedDocDetail.content.trim().split(/\s+/).length : 0).toLocaleString()} words`
               : '1,420 words';
@@ -898,7 +942,7 @@ export const DocumentLibraryView: React.FC = () => {
           const capturedGen = sessionGenRef.current;
           try {
             setActionError(null);
-            await exportDocumentPdf(id, undefined, `${selectedDocDetail?.title || 'document'}.pdf`);
+            await exportDocumentPdf(id, `${selectedDocDetail?.title || 'document'}.pdf`);
           } catch (err: unknown) {
             if (sessionGenRef.current !== capturedGen) return;
             const msg = err instanceof Error ? err.message : 'PDF 다운로드에 실패했습니다.';

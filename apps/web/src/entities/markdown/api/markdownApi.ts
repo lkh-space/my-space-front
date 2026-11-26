@@ -3,50 +3,187 @@ import {
   CreateDocumentRequest,
   CreateFolderRequest,
   DocumentDetail,
+  DocumentListMeta,
   DocumentListResponse,
   DocumentQuery,
+  DocumentSummary,
+  FolderItem,
   FolderTreeNode,
   RevisionCompareResponse,
   RevisionDetail,
   RevisionSummary,
+  SaveDocumentResult,
+  SearchItem,
   SearchResponse,
   TagItem,
   UpdateDocumentRequest,
   UpdateFolderRequest,
 } from '../model/types';
 import {
+  createIdempotencyKey,
   deleteRequest,
+  downloadGetBlob,
   getJson,
   patchJson,
   postFormData,
   postJson,
   putJson,
-} from '../../../shared/api/client';
+  triggerBlobDownload,
+} from '../../../shared/api';
 
-const BASE_URL = '/api/v1/markdown';
+const BASE_URL = '/api/v1';
+
+const ASSET_UUID_PATTERN =
+  /\/api\/v1\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=[?#)\s"']|$)/gi;
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function normalizeTagNames(rawTags: unknown): string[] {
+  if (!Array.isArray(rawTags)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of rawTags) {
+    let name = '';
+    if (typeof entry === 'string') {
+      name = entry.trim();
+    } else {
+      const obj = asRecord(entry);
+      if (obj && typeof obj.name === 'string') {
+        name = obj.name.trim();
+      }
+    }
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+/**
+ * 평면 폴더 목록({items})을 parentId 기반 계층 트리로 조립합니다.
+ */
+export function buildFolderTree(items: readonly FolderItem[]): FolderTreeNode[] {
+  const nodeMap = new Map<string, FolderTreeNode>();
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string') continue;
+    nodeMap.set(item.id, {
+      id: item.id,
+      name: typeof item.name === 'string' ? item.name : '새 폴더',
+      parentId: typeof item.parentId === 'string' ? item.parentId : null,
+      children: [],
+    });
+  }
+
+  const roots: FolderTreeNode[] = [];
+  for (const node of nodeMap.values()) {
+    if (
+      node.parentId &&
+      node.parentId !== node.id &&
+      nodeMap.has(node.parentId)
+    ) {
+      nodeMap.get(node.parentId)?.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+
+  return roots;
+}
+
+/**
+ * 마크다운 본문에서 참조 중인 첨부 Asset UUID 목록을 중복 없이 추출합니다.
+ */
+export function extractAssetIdsFromBody(body: string): string[] {
+  if (!body) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  ASSET_UUID_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null = ASSET_UUID_PATTERN.exec(body);
+  while (match !== null) {
+    const assetId = match[1].toLowerCase();
+    if (!seen.has(assetId)) {
+      seen.add(assetId);
+      result.push(assetId);
+    }
+    match = ASSET_UUID_PATTERN.exec(body);
+  }
+  return result;
+}
+
+function normalizeFolderItem(raw: unknown): FolderItem | null {
+  const obj = asRecord(raw);
+  if (!obj || typeof obj.id !== 'string') {
+    return null;
+  }
+  return {
+    id: obj.id,
+    name: typeof obj.name === 'string' ? obj.name : '새 폴더',
+    parentId: typeof obj.parentId === 'string' ? obj.parentId : null,
+  };
+}
 
 // ==========================================
 // 1. Folders
 // ==========================================
 
 export async function fetchFolders(init?: RequestInit): Promise<FolderTreeNode[]> {
-  return getJson<FolderTreeNode[]>(`${BASE_URL}/folders`, init);
+  const raw = await getJson<unknown>(`${BASE_URL}/folders`, init);
+  const obj = asRecord(raw);
+  const rawItems = Array.isArray(obj?.items)
+    ? obj.items
+    : Array.isArray(raw)
+      ? raw
+      : [];
+  const items = rawItems
+    .map(normalizeFolderItem)
+    .filter((item): item is FolderItem => item !== null);
+  return buildFolderTree(items);
 }
 
 export async function createFolder(
   req: CreateFolderRequest,
 ): Promise<FolderTreeNode> {
-  return postJson<FolderTreeNode>(`${BASE_URL}/folders`, req);
+  const raw = await postJson<unknown>(`${BASE_URL}/folders`, {
+    name: req.name,
+    parentId: req.parentId ?? null,
+  });
+  const item = normalizeFolderItem(raw);
+  if (!item) {
+    throw new Error('서버에서 반환된 폴더 형식을 해석할 수 없습니다.');
+  }
+  return { ...item, children: [] };
 }
 
 export async function updateFolder(
   id: string,
   req: UpdateFolderRequest,
 ): Promise<FolderTreeNode> {
-  return patchJson<FolderTreeNode>(
+  const patch: Record<string, unknown> = {};
+  if (req.name !== undefined) {
+    patch.name = req.name;
+  }
+  if (req.parentId !== undefined) {
+    patch.parentId = req.parentId;
+  }
+
+  const raw = await patchJson<unknown>(
     `${BASE_URL}/folders/${encodeURIComponent(id)}`,
-    req,
+    patch,
   );
+  const item = normalizeFolderItem(raw);
+  if (!item) {
+    throw new Error('서버에서 반환된 폴더 수정 응답을 해석할 수 없습니다.');
+  }
+  return { ...item, children: [] };
 }
 
 export async function deleteFolder(id: string): Promise<void> {
@@ -58,181 +195,376 @@ export async function deleteFolder(id: string): Promise<void> {
 // ==========================================
 
 export async function fetchTags(init?: RequestInit): Promise<TagItem[]> {
-  return getJson<TagItem[]>(`${BASE_URL}/tags`, init);
+  const raw = await getJson<unknown>(`${BASE_URL}/tags`, init);
+  const obj = asRecord(raw);
+  const rawItems = Array.isArray(obj?.items)
+    ? obj.items
+    : Array.isArray(raw)
+      ? raw
+      : [];
+
+  return rawItems
+    .map((entry) => asRecord(entry))
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        entry !== null &&
+        typeof entry.id === 'string' &&
+        typeof entry.name === 'string',
+    )
+    .map((entry) => ({
+      id: String(entry.id),
+      name: String(entry.name),
+      ...(typeof entry.documentCount === 'number'
+        ? { documentCount: entry.documentCount }
+        : {}),
+    }));
 }
 
 // ==========================================
 // 3. Documents
 // ==========================================
 
+function normalizeDocumentSummary(raw: unknown): DocumentSummary | null {
+  const obj = asRecord(raw);
+  if (!obj || typeof obj.id !== 'string') {
+    return null;
+  }
+  const updatedAt =
+    typeof obj.updatedAt === 'string'
+      ? obj.updatedAt
+      : new Date().toISOString();
+
+  return {
+    id: obj.id,
+    title: typeof obj.title === 'string' ? obj.title : '제목 없음',
+    folderId: typeof obj.folderId === 'string' ? obj.folderId : null,
+    folderName: typeof obj.folderName === 'string' ? obj.folderName : null,
+    currentVersion:
+      typeof obj.currentVersion === 'number' && obj.currentVersion >= 1
+        ? Math.floor(obj.currentVersion)
+        : 1,
+    tags: normalizeTagNames(obj.tags),
+    createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : updatedAt,
+    updatedAt,
+  };
+}
+
+function normalizeDocumentDetail(raw: unknown): DocumentDetail {
+  const obj = asRecord(raw) ?? {};
+  const body =
+    typeof obj.body === 'string'
+      ? obj.body
+      : typeof obj.content === 'string'
+        ? obj.content
+        : '';
+  const updatedAt =
+    typeof obj.updatedAt === 'string'
+      ? obj.updatedAt
+      : new Date().toISOString();
+  const currentVersion =
+    typeof obj.currentVersion === 'number' && obj.currentVersion >= 1
+      ? Math.floor(obj.currentVersion)
+      : typeof obj.version === 'number' && obj.version >= 1
+        ? Math.floor(obj.version)
+        : 1;
+
+  return {
+    id: typeof obj.id === 'string' ? obj.id : '',
+    title: typeof obj.title === 'string' ? obj.title : 'Untitled',
+    body,
+    content: body,
+    frontmatter: asRecord(obj.frontmatter) ?? {},
+    folderId: typeof obj.folderId === 'string' ? obj.folderId : null,
+    currentVersion,
+    version: currentVersion,
+    tags: normalizeTagNames(obj.tags),
+    createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : updatedAt,
+    updatedAt,
+  };
+}
+
+function normalizeDocumentMeta(
+  rawMeta: unknown,
+  fallbackObj: Record<string, unknown> | null,
+  itemCount: number,
+): DocumentListMeta {
+  const metaObj = asRecord(rawMeta);
+  const currentPage =
+    typeof metaObj?.currentPage === 'number'
+      ? metaObj.currentPage
+      : typeof fallbackObj?.page === 'number'
+        ? fallbackObj.page
+        : 1;
+  const limit =
+    typeof metaObj?.limit === 'number'
+      ? metaObj.limit
+      : typeof fallbackObj?.limit === 'number'
+        ? fallbackObj.limit
+        : 20;
+  const totalCount =
+    typeof metaObj?.totalCount === 'number'
+      ? metaObj.totalCount
+      : typeof fallbackObj?.total === 'number'
+        ? fallbackObj.total
+        : itemCount;
+  const totalPages =
+    typeof metaObj?.totalPages === 'number'
+      ? metaObj.totalPages
+      : typeof fallbackObj?.totalPages === 'number'
+        ? fallbackObj.totalPages
+        : totalCount > 0
+          ? 1
+          : 0;
+
+  return { currentPage, limit, totalCount, totalPages };
+}
+
 export async function fetchDocuments(
   query: DocumentQuery = {},
   init?: RequestInit,
 ): Promise<DocumentListResponse> {
   const params = new URLSearchParams();
-  if (query.folderId !== undefined && query.folderId !== null) {
+  if (query.folderId !== undefined && query.folderId !== null && query.folderId !== '') {
     params.set('folderId', query.folderId);
   }
-  if (query.tag) {
+  if (query.tag && query.tag !== '__untagged__') {
     params.set('tag', query.tag);
   }
-  if (query.page) {
+  if (query.page !== undefined) {
     params.set('page', String(query.page));
   }
-  if (query.limit) {
+  if (query.limit !== undefined) {
     params.set('limit', String(query.limit));
-  }
-  if (query.sortBy) {
-    params.set('sortBy', query.sortBy);
-  }
-  if (query.sortOrder) {
-    params.set('sortOrder', query.sortOrder);
   }
 
   const queryStr = params.toString();
   const url = `${BASE_URL}/documents${queryStr ? `?${queryStr}` : ''}`;
-  return getJson<DocumentListResponse>(url, init);
+  const raw = await getJson<unknown>(url, init);
+  const obj = asRecord(raw);
+  const rawItems = Array.isArray(obj?.items) ? obj.items : [];
+  const items = rawItems
+    .map(normalizeDocumentSummary)
+    .filter((item): item is DocumentSummary => item !== null);
+  const meta = normalizeDocumentMeta(obj?.meta, obj, items.length);
+
+  return {
+    items,
+    meta,
+    total: meta.totalCount,
+    page: meta.currentPage,
+    limit: meta.limit,
+    totalPages: meta.totalPages,
+  };
 }
 
 export async function fetchDocument(
   id: string,
   init?: RequestInit,
 ): Promise<DocumentDetail> {
-  return getJson<DocumentDetail>(
+  const raw = await getJson<unknown>(
     `${BASE_URL}/documents/${encodeURIComponent(id)}`,
     init,
   );
+  return normalizeDocumentDetail(raw);
+}
+
+export interface IdempotentWriteOptions {
+  idempotencyKey?: string;
 }
 
 export async function createDocument(
   req: CreateDocumentRequest,
-): Promise<DocumentDetail> {
-  return postJson<DocumentDetail>(`${BASE_URL}/documents`, req);
+  options: IdempotentWriteOptions = {},
+): Promise<SaveDocumentResult> {
+  const body = req.body ?? req.content ?? '';
+  const tags = Array.from(
+    new Set(req.tags.map((t) => t.trim()).filter(Boolean)),
+  );
+  const assetIds = Array.from(
+    new Set(req.assetIds ?? extractAssetIdsFromBody(body)),
+  );
+
+  const payload = {
+    folderId: req.folderId ?? null,
+    title: req.title.trim() || 'Untitled',
+    body,
+    tags,
+    assetIds,
+  };
+
+  return postJson<SaveDocumentResult>(`${BASE_URL}/documents`, payload, {
+    headers: {
+      'Idempotency-Key': options.idempotencyKey ?? createIdempotencyKey(),
+    },
+  });
 }
 
 export async function updateDocument(
   id: string,
   req: UpdateDocumentRequest,
-): Promise<DocumentDetail> {
-  return putJson<DocumentDetail>(
+  options: IdempotentWriteOptions = {},
+): Promise<SaveDocumentResult> {
+  const body = req.body ?? req.content ?? '';
+  const tags = Array.from(
+    new Set(req.tags.map((t) => t.trim()).filter(Boolean)),
+  );
+  const assetIds = Array.from(
+    new Set(req.assetIds ?? extractAssetIdsFromBody(body)),
+  );
+
+  const payload = {
+    folderId: req.folderId ?? null,
+    title: req.title.trim() || 'Untitled',
+    body,
+    tags,
+    assetIds,
+    expectedVersion: req.expectedVersion,
+  };
+
+  return putJson<SaveDocumentResult>(
     `${BASE_URL}/documents/${encodeURIComponent(id)}`,
-    req,
+    payload,
+    {
+      headers: {
+        'Idempotency-Key': options.idempotencyKey ?? createIdempotencyKey(),
+      },
+    },
   );
 }
 
-export async function deleteDocument(id: string): Promise<void> {
-  return deleteRequest(`${BASE_URL}/documents/${encodeURIComponent(id)}`);
+export async function deleteDocument(
+  id: string,
+  expectedVersion: number,
+): Promise<void> {
+  const params = new URLSearchParams({
+    expectedVersion: String(expectedVersion),
+  });
+  return deleteRequest(
+    `${BASE_URL}/documents/${encodeURIComponent(id)}?${params.toString()}`,
+  );
 }
 
-export async function importDocument(
-  file: File,
-  folderId?: string | null,
-): Promise<DocumentDetail> {
-  const formData = new FormData();
-  formData.append('file', file);
-  if (folderId) {
-    formData.append('folderId', folderId);
+function parseImportedMarkdownMeta(rawText: string, filename: string): {
+  title: string;
+  tags: string[];
+} {
+  let title = '';
+  const tags: string[] = [];
+  const trimmed = rawText.trimStart();
+  const fmMatch = trimmed.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+
+  if (fmMatch) {
+    let inListTags = false;
+    for (const rawLine of fmMatch[1].split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.startsWith('title:')) {
+        inListTags = false;
+        title = line.slice(6).trim().replace(/^['"]|['"]$/g, '');
+      } else if (line.startsWith('tags:')) {
+        const afterColon = line.slice(5).trim();
+        if (afterColon.startsWith('[') && afterColon.endsWith(']')) {
+          afterColon
+            .slice(1, -1)
+            .split(',')
+            .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
+            .filter(Boolean)
+            .forEach((t) => tags.push(t));
+        } else if (!afterColon) {
+          inListTags = true;
+        } else {
+          afterColon
+            .split(',')
+            .map((t) => t.trim().replace(/^['"]|['"]$/g, '').replace(/^#/, ''))
+            .filter(Boolean)
+            .forEach((t) => tags.push(t));
+        }
+      } else if (inListTags && line.startsWith('-')) {
+        const tag = line.slice(1).trim().replace(/^['"]|['"]$/g, '').replace(/^#/, '');
+        if (tag) tags.push(tag);
+      } else if (line) {
+        inListTags = false;
+      }
+    }
   }
 
-  return postFormData<DocumentDetail>(`${BASE_URL}/documents/import`, formData);
-}
+  if (!title) {
+    const bodyWithoutFm = fmMatch ? trimmed.slice(fmMatch[0].length) : trimmed;
+    const headingMatch = bodyWithoutFm.match(/^#\s+(.+)$/m);
+    if (headingMatch?.[1]) {
+      title = headingMatch[1].trim();
+    }
+  }
 
-export function getExportMdUrl(id: string): string {
-  return `${BASE_URL}/documents/${encodeURIComponent(id)}/export/md`;
-}
+  if (!title) {
+    title = filename.replace(/\.(md|markdown)$/i, '').trim() || '가져온 문서';
+  }
 
-export function getExportPdfUrl(id: string): string {
-  return `${BASE_URL}/documents/${encodeURIComponent(id)}/export/pdf`;
+  return { title, tags: Array.from(new Set(tags)) };
 }
 
 /**
- * 마크다운 문서를 PDF 파일로 직접 다운로드합니다.
- * - 클라이언트에서 렌더링된 Mermaid 다이어그램 및 KaTeX 수식 그래픽 자산이 있을 경우 이를 포함하여 고품질 PDF를 생성합니다.
- * - window.print() 인쇄창 대신 브라우저의 기본 파일 다운로드 메커니즘을 트리거합니다.
+ * 로컬 .md 파일을 읽어 새 노트로 저장합니다 (`POST /api/v1/documents`).
+ */
+export async function importDocument(
+  file: File,
+  folderId?: string | null,
+): Promise<SaveDocumentResult> {
+  const body = await file.text();
+  const { title, tags } = parseImportedMarkdownMeta(body, file.name);
+  return createDocument({
+    folderId: folderId ?? null,
+    title,
+    body,
+    tags,
+    assetIds: extractAssetIdsFromBody(body),
+  });
+}
+
+export function getExportMdUrl(id: string): string {
+  return `${BASE_URL}/documents/${encodeURIComponent(id)}/export?format=md`;
+}
+
+export function getExportPdfUrl(id: string): string {
+  return `${BASE_URL}/documents/${encodeURIComponent(id)}/export?format=pdf`;
+}
+
+/**
+ * 저장된 노트를 서버에서 지정한 형식(md | pdf)으로 내려받습니다 (`GET /api/v1/documents/{id}/export?format=...`).
+ */
+export async function exportDocument(
+  id: string,
+  format: 'md' | 'pdf',
+  customFilename?: string,
+): Promise<void> {
+  const url =
+    format === 'md' ? getExportMdUrl(id) : getExportPdfUrl(id);
+  const fallbackName =
+    customFilename || (format === 'md' ? 'document.md' : 'document.pdf');
+  const result = await downloadGetBlob(url, fallbackName, {
+    headers: {
+      Accept: format === 'md' ? 'text/markdown' : 'application/pdf',
+    },
+  });
+  triggerBlobDownload(result.blob, customFilename || result.filename);
+}
+
+/**
+ * 저장된 마크다운 문서를 PDF 파일로 직접 다운로드합니다 (`GET /api/v1/documents/{id}/export?format=pdf`).
  */
 export async function exportDocumentPdf(
   id: string,
-  renderedAssets?: Array<{
-    type: string;
-    code: string;
-    imageBase64: string;
-    width?: number;
-    height?: number;
-  }>,
   customFilename?: string,
 ): Promise<void> {
-  const url = `${BASE_URL}/documents/${encodeURIComponent(id)}/export/pdf`;
-
-  let blob: Blob;
-  let filename = customFilename || 'document.pdf';
-
-  if (renderedAssets && renderedAssets.length > 0) {
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/pdf',
-      },
-      body: JSON.stringify({ renderedAssets }),
-    });
-    if (!res.ok) {
-      throw new Error(`PDF 내보내기 실패: ${res.statusText}`);
-    }
-    const disposition = res.headers.get('Content-Disposition');
-    if (disposition && disposition.includes('filename=')) {
-      const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-      if (match && match[1]) {
-        filename = decodeURIComponent(match[1].replace(/['"]/g, ''));
-      }
-    }
-    blob = await res.blob();
-  } else {
-    const res = await fetch(url, {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/pdf',
-      },
-    });
-    if (!res.ok) {
-      throw new Error(`PDF 내보내기 실패: ${res.statusText}`);
-    }
-    const disposition = res.headers.get('Content-Disposition');
-    if (disposition && disposition.includes('filename=')) {
-      const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-      if (match && match[1]) {
-        filename = decodeURIComponent(match[1].replace(/['"]/g, ''));
-      }
-    }
-    blob = await res.blob();
-  }
-
-  // 브라우저 파일 다운로드 트리거 (window.print 배제, 순수 파일 저장)
-  const downloadUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = downloadUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(downloadUrl);
+  return exportDocument(id, 'pdf', customFilename);
 }
 
 export async function exportPdf(id: string): Promise<void> {
-  return exportDocumentPdf(id);
+  return exportDocument(id, 'pdf');
 }
 
 export function downloadMarkdown(doc: { title: string; content: string }): void {
   const blob = new Blob([doc.content], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${doc.title || 'document'}.md`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `${doc.title || 'document'}.md`);
 }
 
 // ==========================================
@@ -242,49 +574,111 @@ export function downloadMarkdown(doc: { title: string; content: string }): void 
 export async function fetchRevisions(
   documentId: string,
 ): Promise<RevisionSummary[]> {
-  return getJson<RevisionSummary[]>(
+  const raw = await getJson<unknown>(
     `${BASE_URL}/documents/${encodeURIComponent(documentId)}/revisions`,
   );
+  const obj = asRecord(raw);
+  const rawItems = Array.isArray(obj?.items)
+    ? obj.items
+    : Array.isArray(raw)
+      ? raw
+      : [];
+
+  return rawItems
+    .map((entry) => asRecord(entry))
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        entry !== null && typeof entry.version === 'number',
+    )
+    .map((entry) => {
+      const version = Math.floor(entry.version as number);
+      return {
+        id:
+          typeof entry.id === 'string'
+            ? entry.id
+            : `${documentId}-v${version}`,
+        documentId:
+          typeof entry.documentId === 'string' ? entry.documentId : documentId,
+        version,
+        title: typeof entry.title === 'string' ? entry.title : `v${version}`,
+        createdAt:
+          typeof entry.createdAt === 'string'
+            ? entry.createdAt
+            : new Date().toISOString(),
+      };
+    });
+}
+
+function normalizeRevisionDetail(raw: unknown): RevisionDetail {
+  const obj = asRecord(raw) ?? {};
+  const body =
+    typeof obj.body === 'string'
+      ? obj.body
+      : typeof obj.content === 'string'
+        ? obj.content
+        : '';
+  const version =
+    typeof obj.version === 'number' && obj.version >= 1
+      ? Math.floor(obj.version)
+      : 1;
+
+  return {
+    version,
+    title: typeof obj.title === 'string' ? obj.title : `v${version}`,
+    createdAt:
+      typeof obj.createdAt === 'string'
+        ? obj.createdAt
+        : new Date().toISOString(),
+    body,
+    content: body,
+  };
 }
 
 export async function fetchRevision(
   documentId: string,
   version: number,
 ): Promise<RevisionDetail> {
-  return getJson<RevisionDetail>(
+  const raw = await getJson<unknown>(
     `${BASE_URL}/documents/${encodeURIComponent(documentId)}/revisions/${version}`,
   );
+  return normalizeRevisionDetail(raw);
 }
 
 export async function compareRevisions(
   documentId: string,
-  targetOrV1: number,
-  baseOrV2?: number,
+  fromVersion: number,
+  toVersion: number,
 ): Promise<RevisionCompareResponse> {
-  // 백엔드 계약: GET /api/v1/markdown/documents/:documentId/revisions/compare?targetVersion=:targetVersion
-  // 백엔드는 ParseIntPipe로 targetVersion을 필수로 검증하므로, 과거 비교 대상 버전을 targetVersion 파라미터로 전달합니다.
-  const targetVersion =
-    baseOrV2 !== undefined ? Math.min(targetOrV1, baseOrV2) : targetOrV1;
-
-  const res = await getJson<{
-    baseVersion: number;
-    baseContent: string;
-    targetVersion: number;
-    targetContent: string;
-  }>(
-    `${BASE_URL}/documents/${encodeURIComponent(documentId)}/revisions/compare?targetVersion=${targetVersion}`,
+  const params = new URLSearchParams({
+    fromVersion: String(fromVersion),
+    toVersion: String(toVersion),
+  });
+  const raw = await getJson<unknown>(
+    `${BASE_URL}/documents/${encodeURIComponent(documentId)}/revisions/compare?${params.toString()}`,
   );
+  const obj = asRecord(raw) ?? {};
+  const from = normalizeRevisionDetail(obj.from);
+  const to = normalizeRevisionDetail(obj.to);
 
   return {
-    ...res,
+    from,
+    to,
     documentId,
+    baseVersion: to.version,
+    baseContent: to.body,
+    targetVersion: from.version,
+    targetContent: from.body,
     v1: {
-      version: res.targetVersion,
-      content: res.targetContent,
+      version: from.version,
+      title: from.title,
+      content: from.body,
+      createdAt: from.createdAt,
     },
     v2: {
-      version: res.baseVersion,
-      content: res.baseContent,
+      version: to.version,
+      title: to.title,
+      content: to.body,
+      createdAt: to.createdAt,
     },
   };
 }
@@ -292,9 +686,17 @@ export async function compareRevisions(
 export async function restoreRevision(
   documentId: string,
   version: number,
-): Promise<DocumentDetail> {
-  return postJson<DocumentDetail>(
+  expectedVersion: number,
+  options: IdempotentWriteOptions = {},
+): Promise<SaveDocumentResult> {
+  return postJson<SaveDocumentResult>(
     `${BASE_URL}/documents/${encodeURIComponent(documentId)}/revisions/${version}/restore`,
+    { expectedVersion },
+    {
+      headers: {
+        'Idempotency-Key': options.idempotencyKey ?? createIdempotencyKey(),
+      },
+    },
   );
 }
 
@@ -304,26 +706,76 @@ export async function restoreRevision(
 
 export async function searchDocuments(
   q: string,
-  page = 1,
   limit = 20,
   init?: RequestInit,
 ): Promise<SearchResponse> {
   const params = new URLSearchParams({
     q,
-    page: String(page),
     limit: String(limit),
   });
-  return getJson<SearchResponse>(`${BASE_URL}/search?${params.toString()}`, init);
+  const raw = await getJson<unknown>(
+    `${BASE_URL}/notes/search?${params.toString()}`,
+    init,
+  );
+  const obj = asRecord(raw);
+  const rawItems = Array.isArray(obj?.items) ? obj.items : [];
+  const items: SearchItem[] = rawItems
+    .map((entry) => asRecord(entry))
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        entry !== null &&
+        (typeof entry.documentId === 'string' || typeof entry.id === 'string'),
+    )
+    .map((entry) => {
+      const documentId =
+        typeof entry.documentId === 'string'
+          ? entry.documentId
+          : String(entry.id);
+      return {
+        documentId,
+        id: documentId,
+        title: typeof entry.title === 'string' ? entry.title : '제목 없음',
+        snippet: typeof entry.snippet === 'string' ? entry.snippet : '',
+        revision:
+          typeof entry.revision === 'number' ? Math.floor(entry.revision) : 1,
+        folderId: typeof entry.folderId === 'string' ? entry.folderId : null,
+        tags: normalizeTagNames(entry.tags),
+        updatedAt:
+          typeof entry.updatedAt === 'string' ? entry.updatedAt : undefined,
+      };
+    });
+
+  return {
+    items,
+    total: items.length,
+  };
 }
 
 // ==========================================
 // 6. Assets
 // ==========================================
 
-export async function uploadAsset(file: File): Promise<AssetUploadResponse> {
+export async function uploadAsset(
+  file: File,
+  documentId?: string,
+): Promise<AssetUploadResponse> {
   const formData = new FormData();
   formData.append('file', file);
-  return postFormData<AssetUploadResponse>(`${BASE_URL}/assets/upload`, formData);
+  if (documentId) {
+    formData.append('documentId', documentId);
+  }
+  const raw = await postFormData<unknown>(`${BASE_URL}/assets`, formData);
+  const obj = asRecord(raw) ?? {};
+  return {
+    assetId: typeof obj.assetId === 'string' ? obj.assetId : '',
+    url: typeof obj.url === 'string' ? obj.url : '',
+    mimeType:
+      typeof obj.mimeType === 'string'
+        ? obj.mimeType
+        : file.type || 'image/png',
+    size: typeof obj.size === 'number' ? obj.size : file.size,
+    filename: file.name,
+  };
 }
 
 // ==========================================
@@ -331,6 +783,8 @@ export async function uploadAsset(file: File): Promise<AssetUploadResponse> {
 // ==========================================
 
 export const markdownApi = {
+  buildFolderTree,
+  extractAssetIdsFromBody,
   fetchFolders,
   getFolders: fetchFolders,
   createFolder,
@@ -346,9 +800,12 @@ export const markdownApi = {
   updateDocument,
   deleteDocument,
   downloadMarkdown,
+  exportDocument,
+  exportDocumentPdf,
   exportPdf,
   importDocument,
   fetchRevisions,
+  fetchRevision,
   compareRevisions,
   restoreRevision,
   searchDocuments,

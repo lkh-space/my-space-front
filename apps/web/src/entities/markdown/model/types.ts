@@ -1,12 +1,15 @@
 // ==========================================
 // 1. Folder (계층형 폴더)
 // ==========================================
-export interface FolderTreeNode {
+export interface FolderItem {
   id: string;
   name: string;
   parentId: string | null;
-  createdAt: string;
-  updatedAt: string;
+}
+
+export interface FolderTreeNode extends FolderItem {
+  createdAt?: string;
+  updatedAt?: string;
   children: FolderTreeNode[];
 }
 
@@ -28,7 +31,7 @@ export interface UpdateFolderRequest {
 export interface TagItem {
   id: string;
   name: string;
-  documentCount: number;
+  documentCount?: number;
 }
 
 // ==========================================
@@ -43,13 +46,15 @@ export interface DocumentSummary {
   tags: string[];
   createdAt: string;
   updatedAt: string;
+  snippet?: string;
 }
 
 export interface DocumentDetail {
   id: string;
   title: string;
-  content: string; // MinIO에서 불러온 원문 마크다운 본문
-  frontmatter: Record<string, unknown>; // 파싱된 YAML 메타데이터
+  body?: string;
+  content: string; // UI 하위 호환(body와 동일 원문 마크다운 본문)
+  frontmatter: Record<string, unknown>;
   folderId: string | null;
   currentVersion: number;
   version?: number;
@@ -58,28 +63,44 @@ export interface DocumentDetail {
   updatedAt: string;
 }
 
+export interface DocumentListMeta {
+  currentPage: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+}
+
 export interface DocumentListResponse {
   items: DocumentSummary[];
+  meta: DocumentListMeta;
   total: number;
   page: number;
   limit: number;
   totalPages: number;
 }
 
+export interface SaveDocumentResult {
+  documentId: string;
+  version: number;
+}
+
 export interface CreateDocumentRequest {
-  title?: string;
-  content: string;
-  folderId?: string | null;
-  tags?: string[];
-  frontmatter?: Record<string, unknown>;
+  folderId: string | null;
+  title: string;
+  body?: string;
+  content?: string;
+  tags: string[];
+  assetIds?: string[];
 }
 
 export interface UpdateDocumentRequest {
-  title?: string;
+  folderId: string | null;
+  title: string;
+  body?: string;
   content?: string;
-  folderId?: string | null;
-  tags?: string[];
-  frontmatter?: Record<string, unknown>;
+  tags: string[];
+  assetIds?: string[];
+  expectedVersion: number;
 }
 
 export interface DocumentQuery {
@@ -87,8 +108,6 @@ export interface DocumentQuery {
   tag?: string;
   page?: number;
   limit?: number;
-  sortBy?: 'createdAt' | 'updatedAt' | 'title';
-  sortOrder?: 'asc' | 'desc';
 }
 
 // ==========================================
@@ -103,15 +122,16 @@ export interface RevisionSummary {
 }
 
 export interface RevisionDetail {
-  id: string;
-  documentId: string;
   version: number;
   title: string;
-  content: string;
   createdAt: string;
+  body: string;
+  content: string;
 }
 
 export interface RevisionCompareResponse {
+  from: RevisionDetail;
+  to: RevisionDetail;
   baseVersion: number;
   baseContent: string;
   targetVersion: number;
@@ -132,32 +152,31 @@ export interface RevisionCompareResponse {
 }
 
 // ==========================================
-// 5. Search (OpenSearch 검색)
+// 5. Search (전문 검색)
 // ==========================================
 export interface SearchItem {
+  documentId: string;
   id: string;
   title: string;
-  folderId: string | null;
-  tags: string[];
-  snippet: string; // 검색어 주변 100자 스니펫 (<mark> 하이라이트 포함)
-  updatedAt: string;
+  snippet: string;
+  revision: number;
+  folderId?: string | null;
+  tags?: string[];
+  updatedAt?: string;
 }
 
 export interface SearchResponse {
   items: SearchItem[];
   total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
 }
 
 // ==========================================
 // 6. Asset (이미지/첨부파일)
 // ==========================================
 export interface AssetUploadResponse {
-  url: string; // 예: /api/v1/markdown/assets/images/...
-  key: string;
-  filename: string;
+  assetId: string;
+  url: string;
+  mimeType: string;
   size: number;
-  contentType: string;
+  filename?: string;
 }

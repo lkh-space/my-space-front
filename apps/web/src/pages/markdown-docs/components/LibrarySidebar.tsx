@@ -72,7 +72,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = React.memo(
                 Tags
               </span>
               <span className="text-label-sm font-label-sm text-outline">
-                {tags.filter((t) => t.documentCount > 0 && t.name !== '__untagged__').length + (untaggedCount > 0 ? 1 : 0)} Filterable
+                {tags.filter((tag) => (tag.documentCount === undefined || tag.documentCount > 0) && tag.name !== '__untagged__').length + (untaggedCount > 0 ? 1 : 0)} Filterable
               </span>
             </div>
 
@@ -108,34 +108,36 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = React.memo(
 
               {/* 등록된 일반 태그 목록 */}
               {tags
-                .filter((t) => t.documentCount > 0 && t.name !== '__untagged__')
-                .map((t) => {
-                  const isTagActive = selectedTag === t.name;
+                .filter((tag) => (tag.documentCount === undefined || tag.documentCount > 0) && tag.name !== '__untagged__')
+                .map((tag) => {
+                  const isTagActive = selectedTag === tag.name;
                   return (
                     <button
-                      key={t.id}
+                      key={tag.id}
                       type="button"
-                      onClick={() => onSelectTag(isTagActive ? null : t.name)}
+                      onClick={() => onSelectTag(isTagActive ? null : tag.name)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-label-sm font-label-sm transition-colors ${
                         isTagActive
                           ? 'bg-primary/10 border border-primary/40 text-primary font-medium'
                           : 'bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                       }`}
                     >
-                      <span>#{t.name}</span>
-                      <span
-                        className={`text-[9px] px-1 py-0.2 rounded font-mono ${
-                          isTagActive
-                            ? 'bg-primary/20 text-primary'
-                            : 'text-outline bg-surface-container-high'
-                        }`}
-                      >
-                        {t.documentCount}
-                      </span>
+                      <span>#{tag.name}</span>
+                      {tag.documentCount !== undefined && (
+                        <span
+                          className={`text-[9px] px-1 py-0.2 rounded font-mono ${
+                            isTagActive
+                              ? 'bg-primary/20 text-primary'
+                              : 'text-outline bg-surface-container-high'
+                          }`}
+                        >
+                          {tag.documentCount}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
-              {tags.filter((t) => t.documentCount > 0 && t.name !== '__untagged__').length === 0 && untaggedCount === 0 && (
+              {tags.filter((tag) => (tag.documentCount === undefined || tag.documentCount > 0) && tag.name !== '__untagged__').length === 0 && untaggedCount === 0 && (
                 <span className="text-outline text-xs px-1">
                   {t('markdownDocs.sidebar.noTags')}
                 </span>

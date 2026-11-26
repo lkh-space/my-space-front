@@ -5,8 +5,10 @@ import '../../../shared/i18n';
 import { useOptionalCurrentUser } from '../../../entities/auth';
 import {
   createDocument,
+  DocumentDetail,
   downloadMarkdown,
   exportDocumentPdf,
+  extractAssetIdsFromBody,
   fetchDocument,
   fetchFolders,
   FolderTreeNode,
@@ -15,8 +17,8 @@ import {
 import { useGuestSandbox } from '../../../entities/sandbox';
 import { MarkdownCodeEditor } from '../../../features/markdown/editor/MarkdownCodeEditor';
 import { MarkdownPreview } from '../../../features/markdown/renderer/MarkdownPreview';
-import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
+import { ApiError, createIdempotencyKey } from '../../../shared/api';
 import {
   Button,
   InlineCallout,
@@ -299,7 +301,10 @@ export const MarkdownEditorView: React.FC = () => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'saving' | 'error'>('idle');
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [conflictDoc, setConflictDoc] = useState<DocumentDetail | null>(null);
   const [viewMode, setViewModeState] = useState<EditorViewMode>(initialViewMode);
+  const saveAttemptRef = useRef<{ payloadHash: string; key: string } | null>(null);
+  const lastSavedSnapshotRef = useRef<string | null>(null);
 
   const isHistoryModalOpen = Boolean(
     id && !isGuest && searchParams.get('modal') === 'version-diff',
@@ -367,6 +372,19 @@ export const MarkdownEditorView: React.FC = () => {
   const isDraggingRef = useRef(false);
   const saveStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const isDirty = useMemo(() => {
+    if (!isEditMode || lastSavedSnapshotRef.current === null) {
+      return false;
+    }
+    const currentSnapshot = JSON.stringify({
+      title,
+      content,
+      folderId: folderId ?? null,
+      tags,
+    });
+    return currentSnapshot !== lastSavedSnapshotRef.current;
+  }, [content, folderId, isEditMode, tags, title]);
+
   const handleExportPdf = async () => {
     if (!id) return;
     if (isGuest) {
@@ -377,13 +395,18 @@ export const MarkdownEditorView: React.FC = () => {
       });
       return;
     }
+    if (isDirty) {
+      toast?.showToast({
+        variant: 'info',
+        message:
+          '서버에 마지막으로 저장된 버전을 기준으로 PDF를 내보냅니다. 편집 중인 내용은 저장 후 반영됩니다.',
+      });
+    }
     const capturedGen = sessionGenRef.current;
     try {
       setEditorError(null);
       setIsExportingPdf(true);
-      const assets = await captureRenderedAssets(previewContainerRef.current, content);
-      if (sessionGenRef.current !== capturedGen) return;
-      await exportDocumentPdf(id, assets, `${title || 'document'}.pdf`);
+      await exportDocumentPdf(id, `${title || 'document'}.pdf`);
       if (sessionGenRef.current !== capturedGen) return;
       toast?.showToast({
         variant: 'success',
@@ -401,12 +424,26 @@ export const MarkdownEditorView: React.FC = () => {
     }
   };
 
+  const handleDownloadDraftMd = () => {
+    downloadMarkdown({
+      title: title.trim() || extractTitleFromContent(content) || 'draft',
+      content,
+    });
+    toast?.showToast({
+      variant: 'info',
+      message: '현재 편집 중인 초안을 .md 파일로 내려받았습니다.',
+    });
+  };
+
   useEffect(() => {
     return registerSessionCleanup?.(() => {
       if (saveStatusTimerRef.current) {
         clearTimeout(saveStatusTimerRef.current);
         saveStatusTimerRef.current = null;
       }
+      saveAttemptRef.current = null;
+      lastSavedSnapshotRef.current = null;
+      setConflictDoc(null);
       setEditorError(null);
       setSaveStatus('idle');
     });
@@ -448,15 +485,24 @@ export const MarkdownEditorView: React.FC = () => {
     fetchDocument(id)
       .then((doc) => {
         if (!isMounted || sessionGenRef.current !== capturedGen) return;
-        setTitle(doc.title || 'Untitled');
+        const resolvedTitle = doc.title || 'Untitled';
+        const docTags = doc.tags || [];
+        setTitle(resolvedTitle);
         setIsTitleManuallyEdited(true);
         setContent(doc.content);
         setDebouncedPreviewContent(doc.content);
         setFolderId(doc.folderId);
-        const docTags = doc.tags || [];
         setTags(docTags);
         lastExtractedTagsRef.current = JSON.stringify(extractTagsFromContent(doc.content));
         setCurrentVersion(doc.currentVersion);
+        setConflictDoc(null);
+        saveAttemptRef.current = null;
+        lastSavedSnapshotRef.current = JSON.stringify({
+          title: resolvedTitle,
+          content: doc.content,
+          folderId: doc.folderId ?? null,
+          tags: docTags,
+        });
       })
       .catch((err) => {
         if (!isMounted || sessionGenRef.current !== capturedGen) return;
@@ -515,8 +561,8 @@ export const MarkdownEditorView: React.FC = () => {
     setContent((prev) => updateFrontmatterTagsInContent(prev, nextTags));
   };
 
-  // 문서 저장
-  const handleSave = async () => {
+  // 문서 저장 (Idempotency-Key 재사용 + 409 버전 충돌 복구)
+  const handleSave = async (overrideExpectedVersion?: number) => {
     setEditorError(null);
     setIsSaving(true);
     setSaveStatus('saving');
@@ -538,6 +584,11 @@ export const MarkdownEditorView: React.FC = () => {
 
     // 본문 Frontmatter에도 최종 combinedTags 반영
     const effectiveContent = updateFrontmatterTagsInContent(content, combinedTags);
+    const assetIds = extractAssetIdsFromBody(effectiveContent);
+    const effectiveFolderId = folderId ?? null;
+    const expectedVersion =
+      isEditMode && id ? (overrideExpectedVersion ?? currentVersion) : undefined;
+
     setTags(combinedTags);
     lastExtractedTagsRef.current = JSON.stringify(combinedTags);
     setContent(effectiveContent);
@@ -549,7 +600,7 @@ export const MarkdownEditorView: React.FC = () => {
           sandbox.updateNote(id, {
             title: effectiveTitle,
             content: effectiveContent,
-            folderId,
+            folderId: effectiveFolderId,
             tags: combinedTags,
           });
           setSaveStatus('saved');
@@ -558,33 +609,75 @@ export const MarkdownEditorView: React.FC = () => {
           const created = sandbox.createNote({
             title: effectiveTitle,
             content: effectiveContent,
-            folderId,
+            folderId: effectiveFolderId,
             tags: combinedTags,
           });
           toast?.showToast({ variant: 'info', message: GUEST_TOAST_MESSAGE });
           navigate(`${basePath}/${created.id}`);
           return;
         }
-      } else if (isEditMode && id) {
-        const updated = await updateDocument(id, {
-          title: effectiveTitle,
-          content: effectiveContent,
-          folderId,
-          tags: combinedTags,
-        });
-        if (sessionGenRef.current !== capturedGen) return;
-        setCurrentVersion(updated.currentVersion);
-        setTags(updated.tags || combinedTags);
       } else {
-        const created = await createDocument({
+        const payloadHash = JSON.stringify({
+          id: id ?? null,
+          folderId: effectiveFolderId,
           title: effectiveTitle,
-          content: effectiveContent,
-          folderId,
+          body: effectiveContent,
           tags: combinedTags,
+          assetIds,
+          expectedVersion,
         });
-        if (sessionGenRef.current !== capturedGen) return;
-        navigate(`${basePath}/${created.id}`);
-        return;
+        const idempotencyKey =
+          saveAttemptRef.current?.payloadHash === payloadHash
+            ? saveAttemptRef.current.key
+            : createIdempotencyKey();
+        saveAttemptRef.current = { payloadHash, key: idempotencyKey };
+
+        if (isEditMode && id) {
+          const updated = await updateDocument(
+            id,
+            {
+              folderId: effectiveFolderId,
+              title: effectiveTitle,
+              body: effectiveContent,
+              tags: combinedTags,
+              assetIds,
+              expectedVersion: expectedVersion ?? currentVersion,
+            },
+            { idempotencyKey },
+          );
+          if (sessionGenRef.current !== capturedGen) return;
+          saveAttemptRef.current = null;
+          setConflictDoc(null);
+          setCurrentVersion(updated.version);
+          lastSavedSnapshotRef.current = JSON.stringify({
+            title: effectiveTitle,
+            content: effectiveContent,
+            folderId: effectiveFolderId,
+            tags: combinedTags,
+          });
+        } else {
+          const created = await createDocument(
+            {
+              folderId: effectiveFolderId,
+              title: effectiveTitle,
+              body: effectiveContent,
+              tags: combinedTags,
+              assetIds,
+            },
+            { idempotencyKey },
+          );
+          if (sessionGenRef.current !== capturedGen) return;
+          saveAttemptRef.current = null;
+          setCurrentVersion(created.version);
+          lastSavedSnapshotRef.current = JSON.stringify({
+            title: effectiveTitle,
+            content: effectiveContent,
+            folderId: effectiveFolderId,
+            tags: combinedTags,
+          });
+          navigate(`${basePath}/${created.documentId}`);
+          return;
+        }
       }
       if (sessionGenRef.current !== capturedGen) return;
       setSaveStatus('saved');
@@ -595,6 +688,34 @@ export const MarkdownEditorView: React.FC = () => {
     } catch (err: unknown) {
       if (sessionGenRef.current !== capturedGen) return;
       setSaveStatus('error');
+
+      if (err instanceof ApiError) {
+        if (err.code === 'ERR_IDEMPOTENCY_MISMATCH') {
+          saveAttemptRef.current = null;
+        } else if (
+          isEditMode &&
+          id &&
+          (err.code === 'ERR_NOTE_VERSION_CONFLICT' ||
+            (err.statusCode === 409 &&
+              err.code !== 'ERR_REQUEST_IN_PROGRESS' &&
+              !err.code?.includes('DUPLICATE')))
+        ) {
+          saveAttemptRef.current = null;
+          try {
+            const latestDoc = await fetchDocument(id);
+            if (sessionGenRef.current !== capturedGen) return;
+            setConflictDoc(latestDoc);
+          } catch {
+            // 최신본 조회 실패 시에도 사용자 초안은 보존
+          }
+          const conflictMsg =
+            '다른 곳에서 문서가 먼저 수정되어 버전이 충돌했습니다. 작성 중인 초안은 유지되며 서버 최신본과 비교한 뒤 다시 저장할 수 있습니다.';
+          setEditorError(conflictMsg);
+          toast?.showToast({ variant: 'danger', message: conflictMsg });
+          return;
+        }
+      }
+
       const msg = err instanceof Error ? err.message : '저장에 실패했습니다.';
       setEditorError(msg);
       toast?.showToast({ variant: 'danger', message: msg });
@@ -603,6 +724,36 @@ export const MarkdownEditorView: React.FC = () => {
         setIsSaving(false);
       }
     }
+  };
+
+  const handleApplyServerConflictDoc = () => {
+    if (!conflictDoc) return;
+    const resolvedTitle = conflictDoc.title || 'Untitled';
+    const docTags = conflictDoc.tags || [];
+    setTitle(resolvedTitle);
+    setIsTitleManuallyEdited(true);
+    setContent(conflictDoc.content);
+    setDebouncedPreviewContent(conflictDoc.content);
+    setFolderId(conflictDoc.folderId);
+    setTags(docTags);
+    lastExtractedTagsRef.current = JSON.stringify(
+      extractTagsFromContent(conflictDoc.content),
+    );
+    setCurrentVersion(conflictDoc.currentVersion);
+    lastSavedSnapshotRef.current = JSON.stringify({
+      title: resolvedTitle,
+      content: conflictDoc.content,
+      folderId: conflictDoc.folderId ?? null,
+      tags: docTags,
+    });
+    saveAttemptRef.current = null;
+    setConflictDoc(null);
+    setEditorError(null);
+    setSaveStatus('idle');
+    toast?.showToast({
+      variant: 'info',
+      message: `서버 최신본(v${conflictDoc.currentVersion})을 불러왔습니다.`,
+    });
   };
 
   // 단축키 지원: Ctrl/Cmd+S 저장, Alt+1(편집)/Alt+2(분할)/Alt+3(미리보기)
@@ -812,6 +963,16 @@ export const MarkdownEditorView: React.FC = () => {
                     : '새 초안'}
           </StatusBadge>
 
+          <button
+            type="button"
+            onClick={handleDownloadDraftMd}
+            className="px-2.5 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded border border-outline-variant transition-colors flex items-center gap-1"
+            title="현재 편집 중인 초안을 .md 파일로 로컬 다운로드"
+          >
+            <span className="material-symbols-outlined text-xs">download</span>
+            <span>초안 .md</span>
+          </button>
+
           {id && !isGuest && (
             <>
               <div className="h-4 w-px bg-outline-variant mx-1" />
@@ -831,12 +992,22 @@ export const MarkdownEditorView: React.FC = () => {
                 disabled={isExportingPdf}
                 onClick={handleExportPdf}
                 className="px-2.5 py-1 text-label-sm font-label-sm text-on-surface bg-surface-container-highest hover:bg-surface-bright rounded border border-outline-variant transition-colors flex items-center gap-1 disabled:opacity-50"
-                title="KaTeX 수식 및 Mermaid 다이어그램이 렌더링된 고품질 PDF 다운로드"
+                title={
+                  isDirty
+                    ? '저장된 서버 버전 기준으로 PDF 다운로드 (미저장 초안 제외)'
+                    : '저장된 마크다운 문서를 PDF로 다운로드'
+                }
               >
                 <span className="material-symbols-outlined text-xs text-error">
                   {isExportingPdf ? 'progress_activity' : 'picture_as_pdf'}
                 </span>
-                <span>{isExportingPdf ? 'PDF 생성 중...' : 'PDF 내보내기'}</span>
+                <span>
+                  {isExportingPdf
+                    ? 'PDF 생성 중...'
+                    : isDirty
+                      ? '저장본 PDF'
+                      : 'PDF 내보내기'}
+                </span>
               </button>
             </>
           )}
@@ -845,7 +1016,7 @@ export const MarkdownEditorView: React.FC = () => {
           <button
             type="button"
             disabled={isSaving}
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             className="px-3.5 py-1 text-label-sm font-label-sm bg-on-surface text-surface hover:bg-surface-bright hover:text-on-surface rounded font-medium transition-colors flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-xs">
@@ -857,9 +1028,51 @@ export const MarkdownEditorView: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
+      {/* VERSION CONFLICT RESOLUTION BANNER (409 ERR_NOTE_VERSION_CONFLICT)         */}
+      {/* ========================================================================= */}
+      {conflictDoc && (
+        <div className="px-4 py-2 border-b border-outline-variant bg-surface shrink-0">
+          <InlineCallout
+            variant="warning"
+            title={`버전 충돌 감지 (서버 최신 v${conflictDoc.currentVersion} / 편집 기준 v${currentVersion})`}
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleApplyServerConflictDoc}
+                  disabled={isSaving}
+                >
+                  서버 최신본 불러오기
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleSave(conflictDoc.currentVersion)}
+                  disabled={isSaving}
+                >
+                  내 초안으로 다시 저장 (v{conflictDoc.currentVersion} 기준)
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-1.5">
+              <p>
+                서버에 저장된 최신 제목: <strong>{conflictDoc.title}</strong> (수정 시각:{' '}
+                {new Date(conflictDoc.updatedAt).toLocaleString()})
+              </p>
+              <pre className="max-h-24 overflow-auto p-2 rounded bg-surface-container border border-outline-variant text-[11px] font-mono whitespace-pre-wrap">
+                {conflictDoc.content.slice(0, 400)}
+              </pre>
+            </div>
+          </InlineCallout>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* ERROR BANNER (지속 오류 안내, 편집 내용 보존)                              */}
       {/* ========================================================================= */}
-      {editorError && (
+      {editorError && !conflictDoc && (
         <div className="px-4 py-2 border-b border-outline-variant bg-surface shrink-0">
           <InlineCallout
             variant="danger"
@@ -921,7 +1134,11 @@ export const MarkdownEditorView: React.FC = () => {
 
             {/* CodeMirror Canvas */}
             <div className="flex-1 min-h-0 overflow-hidden">
-              <MarkdownCodeEditor value={content} onChange={(val) => setContent(val)} />
+              <MarkdownCodeEditor
+                value={content}
+                documentId={id}
+                onChange={(val) => setContent(val)}
+              />
             </div>
           </section>
         )}
@@ -1010,6 +1227,7 @@ export const MarkdownEditorView: React.FC = () => {
       {id && !isGuest && (
         <RevisionHistoryModal
           documentId={id}
+          currentVersion={currentVersion}
           isOpen={isHistoryModalOpen}
           initialVersion={historyInitialVersion}
           onClose={closeHistoryModal}
@@ -1018,10 +1236,25 @@ export const MarkdownEditorView: React.FC = () => {
             void fetchDocument(id)
               .then((doc) => {
                 if (sessionGenRef.current !== capturedGen) return;
-                setTitle(doc.title || 'Untitled');
+                const resolvedTitle = doc.title || 'Untitled';
+                const docTags = doc.tags || [];
+                setTitle(resolvedTitle);
                 setContent(doc.content);
                 setDebouncedPreviewContent(doc.content);
+                setFolderId(doc.folderId);
+                setTags(docTags);
+                lastExtractedTagsRef.current = JSON.stringify(
+                  extractTagsFromContent(doc.content),
+                );
                 setCurrentVersion(doc.currentVersion);
+                setConflictDoc(null);
+                saveAttemptRef.current = null;
+                lastSavedSnapshotRef.current = JSON.stringify({
+                  title: resolvedTitle,
+                  content: doc.content,
+                  folderId: doc.folderId ?? null,
+                  tags: docTags,
+                });
               })
               .catch((err) => {
                 if (sessionGenRef.current !== capturedGen) return;

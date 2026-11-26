@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as JsDiff from 'diff';
 import {
   compareRevisions,
@@ -7,10 +7,12 @@ import {
   RevisionCompareResponse,
   RevisionSummary,
 } from '../../../entities/markdown';
+import { ApiError, createIdempotencyKey } from '../../../shared/api';
 import { Button, ModalDialog, useOptionalToast } from '../../../shared/ui';
 
 interface RevisionHistoryModalProps {
   documentId: string;
+  currentVersion?: number;
   isOpen: boolean;
   onClose: () => void;
   onRestored?: () => void;
@@ -32,6 +34,7 @@ interface DiffHunkItem {
 
 export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
   documentId,
+  currentVersion,
   isOpen,
   onClose,
   onRestored,
@@ -47,6 +50,11 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
   const [isRestoring, setIsRestoring] = useState(false);
   const [confirmRestoreVersion, setConfirmRestoreVersion] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const restoreAttemptRef = useRef<{
+    targetVersion: number;
+    expectedVersion: number;
+    key: string;
+  } | null>(null);
 
   // 리비전 목록 조회
   useEffect(() => {
@@ -134,9 +142,28 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
   const confirmAndRestore = async () => {
     if (confirmRestoreVersion === null) return;
     const targetVersion = confirmRestoreVersion;
+    const expectedVersion =
+      currentVersion ??
+      revisions.reduce((max, rev) => Math.max(max, rev.version), 1);
+    const previousAttempt = restoreAttemptRef.current;
+    const idempotencyKey =
+      previousAttempt &&
+      previousAttempt.targetVersion === targetVersion &&
+      previousAttempt.expectedVersion === expectedVersion
+        ? previousAttempt.key
+        : createIdempotencyKey();
+    restoreAttemptRef.current = {
+      targetVersion,
+      expectedVersion,
+      key: idempotencyKey,
+    };
+
     setIsRestoring(true);
     try {
-      await restoreRevision(documentId, targetVersion);
+      await restoreRevision(documentId, targetVersion, expectedVersion, {
+        idempotencyKey,
+      });
+      restoreAttemptRef.current = null;
       setConfirmRestoreVersion(null);
       toast?.showToast({
         variant: 'success',
@@ -146,7 +173,22 @@ export const RevisionHistoryModal: React.FC<RevisionHistoryModalProps> = ({
       if (onRestoreSuccess) onRestoreSuccess();
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '복원에 실패했습니다.';
+      let msg = err instanceof Error ? err.message : '복원에 실패했습니다.';
+      if (err instanceof ApiError) {
+        if (err.code === 'ERR_IDEMPOTENCY_MISMATCH') {
+          restoreAttemptRef.current = null;
+        } else if (
+          err.code === 'ERR_NOTE_VERSION_CONFLICT' ||
+          (err.statusCode === 409 && err.code !== 'ERR_REQUEST_IN_PROGRESS')
+        ) {
+          restoreAttemptRef.current = null;
+          msg =
+            '다른 곳에서 문서가 먼저 수정되어 버전이 충돌했습니다. 이력을 새로 불러왔으니 다시 확인해 주세요.';
+          void fetchRevisions(documentId)
+            .then((latest) => setRevisions(latest))
+            .catch(() => undefined);
+        }
+      }
       setError(msg);
       setConfirmRestoreVersion(null);
       toast?.showToast({

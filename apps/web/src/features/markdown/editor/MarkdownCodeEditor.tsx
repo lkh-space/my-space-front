@@ -6,6 +6,7 @@ import { useAssetUpload } from './useAssetUpload';
 interface MarkdownCodeEditorProps {
   value: string;
   onChange: (val: string) => void;
+  documentId?: string;
   className?: string;
   readOnly?: boolean;
 }
@@ -13,6 +14,7 @@ interface MarkdownCodeEditorProps {
 export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   value,
   onChange,
+  documentId,
   className = '',
   readOnly = false,
 }) => {
@@ -37,6 +39,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   );
 
   const { isUploading, uploadError, handlePaste, handleDrop } = useAssetUpload({
+    documentId,
     onInsertMarkdown: handleInsertText,
   });
 

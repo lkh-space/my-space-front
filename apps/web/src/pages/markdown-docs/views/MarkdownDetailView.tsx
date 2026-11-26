@@ -13,7 +13,6 @@ import {
 } from '../../../entities/markdown';
 import { fetchSpaceSample, useGuestSandbox } from '../../../entities/sandbox';
 import { MarkdownPreview, TocItem } from '../../../features/markdown/renderer/MarkdownPreview';
-import { captureRenderedAssets } from '../../../features/markdown/renderer/pdfAssetCapture';
 import { RevisionHistoryModal } from '../../../features/markdown/revision/RevisionHistoryModal';
 import { Button, InlineCallout, ModalDialog, useOptionalToast } from '../../../shared/ui';
 import { StickyToc } from '../components/StickyToc';
@@ -206,11 +205,21 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
     }
   }, [isGuest, documentId, sandbox.notes, sandbox.folders]);
 
-  // 폴더 이름 찾기
+  // 폴더 이름 찾기 (중첩 트리 재귀 탐색)
   const currentFolderName = useMemo(() => {
     if (!doc?.folderId) return 'Documents / Root';
-    const folder = folders.find((f) => f.id === doc.folderId);
-    return folder ? `Documents / ${folder.name}` : 'Documents / Root';
+    const findName = (nodes: FolderDto[], targetId: string): string | null => {
+      for (const node of nodes) {
+        if (node.id === targetId) return node.name;
+        if (node.children?.length) {
+          const found = findName(node.children, targetId);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    const folderName = findName(folders, doc.folderId);
+    return folderName ? `Documents / ${folderName}` : 'Documents / Root';
   }, [doc, folders]);
 
   // 단어 수, 글자 수 및 읽기 시간 계산
@@ -288,9 +297,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
     try {
       setActionError(null);
       setIsExportingPdf(true);
-      const assets = await captureRenderedAssets(previewRef.current, doc.content);
-      if (sessionGenRef.current !== capturedGen) return;
-      await exportDocumentPdf(doc.id, assets, `${doc.title || 'document'}.pdf`);
+      await exportDocumentPdf(doc.id, `${doc.title || 'document'}.pdf`);
       if (sessionGenRef.current !== capturedGen) return;
       showToast('PDF 파일이 성공적으로 다운로드되었습니다.');
     } catch (err: unknown) {
@@ -323,7 +330,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
     const capturedGen = sessionGenRef.current;
     try {
       setIsDeletingDoc(true);
-      await deleteDocument(doc.id);
+      await deleteDocument(doc.id, doc.currentVersion);
       if (sessionGenRef.current !== capturedGen) return;
       setIsDeleteConfirmOpen(false);
       toast?.showToast({
@@ -630,6 +637,7 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       {!isGuest && (
         <RevisionHistoryModal
           documentId={doc.id}
+          currentVersion={doc.currentVersion}
           isOpen={isRevisionModalOpen}
           initialVersion={historyInitialVersion}
           onClose={closeRevisionModal}

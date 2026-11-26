@@ -16,15 +16,18 @@ describe('useAssetUpload 훅', () => {
 
   it('허용된 이미지 파일(PNG) 업로드 성공 시 마크다운 이미지 문법을 삽입해야 한다', async () => {
     vi.spyOn(markdownEntity, 'uploadAsset').mockResolvedValueOnce({
-      key: 'asset-1',
+      assetId: 'asset-1',
       filename: 'diagram.png',
-      url: '/assets/diagram.png',
+      url: '/api/v1/assets/asset-1',
       size: 1024,
-      contentType: 'image/png',
+      mimeType: 'image/png',
     });
 
     const { result } = renderHook(() =>
-      useAssetUpload({ onInsertMarkdown: mockOnInsertMarkdown }),
+      useAssetUpload({
+        documentId: 'doc-1',
+        onInsertMarkdown: mockOnInsertMarkdown,
+      }),
     );
 
     const validFile = new File(['dummy-png-data'], 'diagram.png', {
@@ -35,8 +38,10 @@ describe('useAssetUpload 훅', () => {
       await result.current.processAndUploadFile(validFile);
     });
 
-    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(validFile);
-    expect(mockOnInsertMarkdown).toHaveBeenCalledWith('\n![diagram.png](/assets/diagram.png)\n');
+    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(validFile, 'doc-1');
+    expect(mockOnInsertMarkdown).toHaveBeenCalledWith(
+      '\n![diagram.png](/api/v1/assets/asset-1)\n',
+    );
     expect(result.current.uploadError).toBeNull();
     expect(result.current.isUploading).toBe(false);
   });
@@ -103,11 +108,11 @@ describe('useAssetUpload 훅', () => {
 
   it('클립보드 붙여넣기(handlePaste) 시 이미지 아이템이 있으면 업로드를 처리해야 한다', async () => {
     vi.spyOn(markdownEntity, 'uploadAsset').mockResolvedValueOnce({
-      key: 'asset-pasted',
+      assetId: 'asset-pasted',
       filename: 'pasted.png',
-      url: '/assets/pasted.png',
+      url: '/api/v1/assets/asset-pasted',
       size: 500,
-      contentType: 'image/png',
+      mimeType: 'image/png',
     });
 
     const { result } = renderHook(() =>
@@ -135,16 +140,16 @@ describe('useAssetUpload 훅', () => {
     });
 
     expect(mockPasteEvent.preventDefault).toHaveBeenCalled();
-    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(pastedFile);
+    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(pastedFile, undefined);
   });
 
   it('드래그 앤 드롭(handleDrop) 시 이미지 파일이 전달되면 업로드를 처리해야 한다', async () => {
     vi.spyOn(markdownEntity, 'uploadAsset').mockResolvedValueOnce({
-      key: 'asset-dropped',
+      assetId: 'asset-dropped',
       filename: 'dropped.jpg',
-      url: '/assets/dropped.jpg',
+      url: '/api/v1/assets/asset-dropped',
       size: 1500,
-      contentType: 'image/jpeg',
+      mimeType: 'image/jpeg',
     });
 
     const { result } = renderHook(() =>
@@ -167,6 +172,6 @@ describe('useAssetUpload 훅', () => {
     });
 
     expect(mockDropEvent.preventDefault).toHaveBeenCalled();
-    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(droppedFile);
+    expect(markdownEntity.uploadAsset).toHaveBeenCalledWith(droppedFile, undefined);
   });
 });

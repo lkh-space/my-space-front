@@ -198,9 +198,11 @@ const AiWorkspacePageContent: React.FC<AiWorkspacePageContentProps> = ({
       try {
         setActionFeedback(null);
         await createDocument({
+          folderId: null,
           title,
-          content,
+          body: content,
           tags: ['ai-assistant', 'ai-note'],
+          assetIds: [],
         });
         if (sessionGenRef.current !== capturedGen) return;
         addRecentTask(
