@@ -10,12 +10,14 @@ import {
   render,
   screen,
   fireEvent,
+  act,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider, CurrentUser } from '../../entities/auth';
 import { guestSandboxStore } from '../../entities/sandbox';
 import { setAppLanguage } from '../../shared/i18n';
 import DashboardPage from './DashboardPage';
+import { HOME_REVALIDATE_INTERVAL_MS } from './components/HomeSummarySection';
 
 const ownerUser: CurrentUser = {
   username: 'owner-bob',
@@ -68,6 +70,7 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     global.fetch = originalFetch;
     guestSandboxStore.setGuestMode(false);
     guestSandboxStore.resetToInitialSeed();
@@ -204,5 +207,149 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
       String(url).includes('/api/v1/home/summary'),
     );
     expect(homeCalls).toHaveLength(0);
+  });
+
+  it('OWNER 활성 탭에서는 5분 주기로 스켈레톤 없이 사일런트 백그라운드 재검증을 수행한다', async () => {
+    vi.useFakeTimers();
+
+    const makeOwnerSummary = (title: string, updatedAt: string) => ({
+      upcomingSchedules: { status: 'SUCCESS', data: [] },
+      overdueSchedules: { status: 'SUCCESS', data: [] },
+      monthlyTotalKrw: { status: 'SUCCESS', data: 12000 },
+      unreadPriorityFeedCount: { status: 'SUCCESS', data: 2 },
+      recentDocuments: {
+        status: 'SUCCESS',
+        data: [
+          {
+            id: 'doc-1',
+            folderId: null,
+            title,
+            tags: ['infra'],
+            currentVersion: 1,
+            updatedAt,
+          },
+        ],
+      },
+      unreadNotifications: { status: 'SUCCESS', data: [] },
+      updatedAt,
+    });
+
+    let callCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/home/summary')) {
+        callCount += 1;
+        return makeJsonResponse(
+          callCount === 1
+            ? makeOwnerSummary('초기 노트', '2026-11-26T10:00:00.000Z')
+            : makeOwnerSummary('5분 후 갱신된 노트', '2026-11-26T10:05:00.000Z'),
+        );
+      }
+      return makeJsonResponse({});
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderDashboard(ownerUser);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText('초기 노트')).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOME_REVALIDATE_INTERVAL_MS);
+    });
+
+    expect(
+      screen.queryByRole('status', { name: '홈 브리핑 불러오는 중' }),
+    ).toBeNull();
+    expect(screen.getByText('5분 후 갱신된 노트')).toBeTruthy();
+
+    const homeCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/v1/home/summary'),
+    );
+    expect(homeCalls).toHaveLength(2);
+  });
+
+  it('비활성 탭(hidden) 및 GUEST 모드에서는 5분 주기 백그라운드 재검증을 실행하지 않는다', async () => {
+    vi.useFakeTimers();
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/home/summary')) {
+        return makeJsonResponse({
+          upcomingSchedules: { status: 'SUCCESS', data: [] },
+          overdueSchedules: { status: 'SUCCESS', data: [] },
+          monthlyTotalKrw: { status: 'SUCCESS', data: 12000 },
+          unreadPriorityFeedCount: { status: 'SUCCESS', data: 0 },
+          recentDocuments: { status: 'SUCCESS', data: [] },
+          unreadNotifications: { status: 'SUCCESS', data: [] },
+          updatedAt: '2026-11-26T10:00:00.000Z',
+        });
+      }
+      if (url.startsWith('/api/v1/samples/home')) {
+        return makeJsonResponse({ status: 404 }, 404);
+      }
+      return makeJsonResponse({});
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+    const { unmount } = renderDashboard(ownerUser);
+
+    try {
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(HOME_REVALIDATE_INTERVAL_MS);
+      });
+
+      const ownerHomeCalls = fetchMock.mock.calls.filter(([url]) =>
+        String(url).includes('/api/v1/home/summary'),
+      );
+      expect(ownerHomeCalls).toHaveLength(1);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(document, 'visibilityState', originalDescriptor);
+      } else {
+        Object.defineProperty(document, 'visibilityState', {
+          configurable: true,
+          value: 'visible',
+        });
+      }
+      unmount();
+    }
+
+    guestSandboxStore.setGuestMode(true);
+    renderDashboard(guestUser);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOME_REVALIDATE_INTERVAL_MS);
+    });
+
+    const allHomeSummaryCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/v1/home/summary'),
+    );
+    const sampleHomeCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/v1/samples/home'),
+    );
+    expect(allHomeSummaryCalls).toHaveLength(1);
+    expect(sampleHomeCalls).toHaveLength(1);
   });
 });

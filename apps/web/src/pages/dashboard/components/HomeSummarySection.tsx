@@ -283,6 +283,8 @@ function renderScheduleCardContent(
   );
 }
 
+export const HOME_REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
+
 export const HomeSummarySection: React.FC = () => {
   const { user, isOwner, isGuest, isLoading: isAuthLoading, sessionGeneration, redirectToLogin } =
     useCurrentUser();
@@ -303,68 +305,109 @@ export const HomeSummarySection: React.FC = () => {
   const sessionGenRef = useRef(sessionGeneration);
   sessionGenRef.current = sessionGeneration;
   const controllerRef = useRef<AbortController | null>(null);
+  const isFetchingRef = useRef(false);
   const guestHydrateRef = useRef(false);
 
-  const loadAllOwnerSummary = useCallback(async () => {
-    if (!isOwner) {
-      return;
-    }
-
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    const capturedGen = sessionGenRef.current;
-
-    setIsLoadingSummary(true);
-    setSummaryFatalError(null);
-
-    try {
-      const result = await getHomeSummary(undefined, controller.signal);
-      if (
-        controller.signal.aborted ||
-        sessionGenRef.current !== capturedGen
-      ) {
+  const loadAllOwnerSummary = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (!isOwner) {
         return;
       }
-      setOwnerSummary(result);
-      if (result.unreadNotifications?.status === 'SUCCESS') {
-        setOwnerHasUnreadNotifications(
-          result.unreadNotifications.data.length > 0,
-          capturedGen,
-        );
-      }
-    } catch (err) {
-      if (
-        controller.signal.aborted ||
-        sessionGenRef.current !== capturedGen
-      ) {
+      if (silent && isFetchingRef.current) {
         return;
       }
-      setSummaryFatalError(
-        err instanceof Error
-          ? err.message
-          : '홈랩 백엔드 서버에 연결할 수 없습니다.',
-      );
-    } finally {
-      if (
-        !controller.signal.aborted &&
-        sessionGenRef.current === capturedGen
-      ) {
-        setIsLoadingSummary(false);
+
+      controllerRef.current?.abort();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      isFetchingRef.current = true;
+      const capturedGen = sessionGenRef.current;
+
+      if (!silent) {
+        setIsLoadingSummary(true);
+        setSummaryFatalError(null);
       }
-    }
-  }, [isOwner]);
+
+      try {
+        const result = await getHomeSummary(undefined, controller.signal);
+        if (
+          controller.signal.aborted ||
+          sessionGenRef.current !== capturedGen
+        ) {
+          return;
+        }
+        setOwnerSummary(result);
+        setSummaryFatalError(null);
+        if (result.unreadNotifications?.status === 'SUCCESS') {
+          setOwnerHasUnreadNotifications(
+            result.unreadNotifications.data.length > 0,
+            capturedGen,
+          );
+        }
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          sessionGenRef.current !== capturedGen
+        ) {
+          return;
+        }
+        if (!silent) {
+          setSummaryFatalError(
+            err instanceof Error
+              ? err.message
+              : '홈랩 백엔드 서버에 연결할 수 없습니다.',
+          );
+        }
+      } finally {
+        if (controllerRef.current === controller) {
+          isFetchingRef.current = false;
+        }
+        if (
+          !controller.signal.aborted &&
+          sessionGenRef.current === capturedGen &&
+          !silent
+        ) {
+          setIsLoadingSummary(false);
+        }
+      }
+    },
+    [isOwner],
+  );
 
   useEffect(() => {
     if (!isOwner) {
+      controllerRef.current?.abort();
+      isFetchingRef.current = false;
       setOwnerSummary(null);
       return;
     }
     void loadAllOwnerSummary();
     return () => {
       controllerRef.current?.abort();
+      isFetchingRef.current = false;
     };
   }, [isOwner, loadAllOwnerSummary]);
+
+  // OWNER 활성 탭·온라인 상태일 때 5분 주기로 사일런트 백그라운드 재검증 (FE-001, FE-005, FE-009)
+  useEffect(() => {
+    if (!isOwner || !isOnline) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      void loadAllOwnerSummary({ silent: true });
+    }, HOME_REVALIDATE_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [isOwner, isOnline, loadAllOwnerSummary]);
 
   // GUEST 홈 진입 시 읽기 전용 샘플 1회 시도 (실패 시 번들 시드 유지)
   useEffect(() => {
