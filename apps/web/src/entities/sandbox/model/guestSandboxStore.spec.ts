@@ -346,4 +346,74 @@ describe('GuestSandboxStore (FE-005, ADR-0007)', () => {
     expect(store.getSnapshot().aiMessages).toHaveLength(1);
     expect(store.getSnapshot().aiMessages[0].role).toBe('assistant');
   });
+
+  it('백엔드 v2 노트 샘플(body, tags 객체 배열)과 AI 샘플(USER/ASSISTANT, text)을 정규화하여 반영한다', () => {
+    const store = createGuestSandboxStore(true);
+
+    store.applyServerSample('notes', {
+      space: 'notes',
+      sampleVersion: 'srv-notes-v2',
+      data: {
+        folders: {
+          items: [{ id: 'f-v2', parentId: null, name: 'v2 샘플 폴더' }],
+        },
+        tags: {
+          items: [{ id: 't-1', name: 'architecture' }],
+        },
+        documents: [
+          {
+            id: 'srv-doc-v2',
+            title: 'v2 노트 샘플',
+            body: '# v2 본문',
+            folderId: 'f-v2',
+            tags: [{ id: 't-1', name: 'architecture' }, 'notes'],
+            updatedAt: '2026-11-26T10:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    expect(store.getSnapshot().notes[0]).toMatchObject({
+      id: 'srv-doc-v2',
+      title: 'v2 노트 샘플',
+      content: '# v2 본문',
+      tags: ['architecture', 'notes'],
+    });
+
+    store.applyServerSample('ai', {
+      space: 'ai',
+      sampleVersion: 'srv-ai-v2',
+      data: {
+        messages: [
+          {
+            id: 'ai-m1',
+            role: 'USER',
+            text: '시스템 상태 알려줘',
+            createdAt: '2026-11-26T10:01:00.000Z',
+          },
+          {
+            id: 'ai-m2',
+            role: 'ASSISTANT',
+            content: '모든 서비스가 정상입니다.',
+            createdAt: '2026-11-26T10:01:05.000Z',
+          },
+        ],
+      },
+    });
+
+    expect(store.getSnapshot().aiMessages).toEqual([
+      {
+        id: 'ai-m1',
+        role: 'user',
+        content: '시스템 상태 알려줘',
+        createdAt: '2026-11-26T10:01:00.000Z',
+      },
+      {
+        id: 'ai-m2',
+        role: 'assistant',
+        content: '모든 서비스가 정상입니다.',
+        createdAt: '2026-11-26T10:01:05.000Z',
+      },
+    ]);
+  });
 });

@@ -22,6 +22,7 @@ export interface ApiErrorResponse {
   instance?: string;
   traceId?: string;
   invalidParams?: ProblemInvalidParam[];
+  retryAfterSeconds?: number;
   details?: Record<string, unknown>;
 }
 
@@ -69,6 +70,7 @@ export class ApiError extends Error {
   readonly path: string;
   readonly traceId?: string;
   readonly invalidParams?: ProblemInvalidParam[];
+  readonly retryAfterSeconds?: number;
   readonly details?: Record<string, unknown>;
 
   constructor(errorResponse: ApiErrorResponse) {
@@ -85,6 +87,7 @@ export class ApiError extends Error {
     this.path = errorResponse.path || errorResponse.instance || '';
     this.traceId = errorResponse.traceId;
     this.invalidParams = errorResponse.invalidParams;
+    this.retryAfterSeconds = errorResponse.retryAfterSeconds;
     this.details = errorResponse.details;
   }
 }

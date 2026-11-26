@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ToastProvider } from '../../../shared/ui';
+import { clearHolidaysCache } from '../../../features/calculators';
 import { DutchpayToolPage } from './DutchpayToolPage';
 import { SalaryToolPage } from './SalaryToolPage';
 import { LoanToolPage } from './LoanToolPage';
@@ -24,11 +25,16 @@ function renderPage(ui: React.ReactElement, initialEntry = '/') {
 }
 
 describe('Calculator Tools Pages (SCR-062 ~ SCR-066)', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    clearHolidaysCache();
   });
 
   afterEach(() => {
+    global.fetch = originalFetch;
+    clearHolidaysCache();
     cleanup();
   });
 
@@ -111,7 +117,38 @@ describe('Calculator Tools Pages (SCR-062 ~ SCR-066)', () => {
     expect(screen.getByText(/무게 \(100g당\)/)).toBeTruthy();
   });
 
-  it('DateBusinessToolPage는 영업일 탭에서 2026 공휴일과 미지원 연도 경고를 표시해야 한다', () => {
+  it('DateBusinessToolPage는 서버 공휴일 API로 2026년 및 2030년 공휴일을 조회하고 반영해야 한다', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('year=2026')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            year: 2026,
+            countryCode: 'KR',
+            items: [
+              { date: '2026-03-01', name: '삼일절' },
+              { date: '2026-03-02', name: '대체공휴일(삼일절)' },
+            ],
+            fetchedAt: '2026-11-26T00:00:00Z',
+            stale: false,
+          }),
+        } as unknown as Response);
+      }
+      if (url.includes('year=2030')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            year: 2030,
+            countryCode: 'KR',
+            items: [{ date: '2030-01-01', name: '신정' }],
+            fetchedAt: '2026-11-26T00:00:00Z',
+            stale: true,
+          }),
+        } as unknown as Response);
+      }
+      return Promise.reject(new Error('Unexpected URL'));
+    });
+
     renderPage(
       <DateBusinessToolPage />,
       '/tools/calculator/date?tab=workdays',
@@ -120,7 +157,10 @@ describe('Calculator Tools Pages (SCR-062 ~ SCR-066)', () => {
     expect(
       screen.getByRole('heading', { name: '날짜·D-day 계산기' }),
     ).toBeTruthy();
-    expect(screen.getByText('대체공휴일(삼일절)')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByText('대체공휴일(삼일절)')).toBeTruthy();
+    });
 
     fireEvent.change(screen.getByLabelText('시작일'), {
       target: { value: '2030-01-01' },
@@ -128,6 +168,66 @@ describe('Calculator Tools Pages (SCR-062 ~ SCR-066)', () => {
     fireEvent.change(screen.getByLabelText('종료일'), {
       target: { value: '2030-01-05' },
     });
-    expect(screen.getByText('공휴일 미지원 연도: 2030')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByText('신정')).toBeTruthy();
+      expect(screen.getByText('공휴일 캐시 기준 계산 안내')).toBeTruthy();
+    });
+    expect(screen.getByText('캐시 기준')).toBeTruthy();
+  });
+
+  it('DateBusinessToolPage는 503 ERR_HOLIDAY_UNAVAILABLE 응답 시 정확한 영업일 결과를 보류하고 재시도를 제공해야 한다', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: new Headers({
+          'content-type': 'application/problem+json',
+          'retry-after': '20',
+        }),
+        json: async () => ({
+          status: 503,
+          code: 'ERR_HOLIDAY_UNAVAILABLE',
+          detail: '한국천문연구원 공휴일 API가 일시 중단되었습니다.',
+        }),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          year: 2026,
+          countryCode: 'KR',
+          items: [
+            { date: '2026-03-01', name: '삼일절' },
+            { date: '2026-03-02', name: '대체공휴일(삼일절)' },
+          ],
+          fetchedAt: '2026-11-26T00:05:00Z',
+          stale: false,
+        }),
+      } as unknown as Response);
+    global.fetch = fetchMock;
+
+    renderPage(
+      <DateBusinessToolPage />,
+      '/tools/calculator/date?tab=workdays',
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          '공휴일 데이터를 불러올 수 없어 정확한 영업일 계산을 보류했습니다',
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText('실 영업일 수')).toBeNull();
+    expect(screen.getByText(/20초 후 다시 시도해 주세요/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '다시 조회' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('실 영업일 수')).toBeTruthy();
+      expect(screen.getByText('대체공휴일(삼일절)')).toBeTruthy();
+    });
   });
 });

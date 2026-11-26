@@ -74,6 +74,19 @@ function mapServerFolders(raw: unknown): SandboxFolderEntity[] {
     }));
 }
 
+function extractServerTagName(raw: unknown): string | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed || null;
+  }
+  const obj = asRecord(raw);
+  if (obj && typeof obj.name === 'string') {
+    const trimmed = obj.name.trim();
+    return trimmed || null;
+  }
+  return null;
+}
+
 function mapServerNotes(raw: unknown): SandboxNoteEntity[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -82,10 +95,17 @@ function mapServerNotes(raw: unknown): SandboxNoteEntity[] {
     .map((item) => ({
       id: String(item.id),
       title: typeof item.title === 'string' ? item.title : '제목 없음',
-      content: typeof item.content === 'string' ? item.content : '',
+      content:
+        typeof item.body === 'string'
+          ? item.body
+          : typeof item.content === 'string'
+            ? item.content
+            : '',
       folderId: typeof item.folderId === 'string' ? item.folderId : null,
       tags: Array.isArray(item.tags)
-        ? item.tags.filter((t): t is string => typeof t === 'string')
+        ? item.tags
+            .map(extractServerTagName)
+            .filter((t): t is string => t !== null)
         : [],
       updatedAt:
         typeof item.updatedAt === 'string'
@@ -358,15 +378,24 @@ function mapServerAiMessages(raw: unknown): SandboxAiMessageEntity[] {
   return raw
     .map((item) => asRecord(item))
     .filter((item): item is Record<string, unknown> => item !== null && typeof item.id === 'string')
-    .map((item) => ({
-      id: String(item.id),
-      role: item.role === 'user' ? 'user' : 'assistant',
-      content: typeof item.content === 'string' ? item.content : '',
-      createdAt:
-        typeof item.createdAt === 'string'
-          ? item.createdAt
-          : new Date().toISOString(),
-    }));
+    .map((item) => {
+      const normalizedRole =
+        typeof item.role === 'string' ? item.role.trim().toLowerCase() : '';
+      return {
+        id: String(item.id),
+        role: normalizedRole === 'user' ? 'user' : 'assistant',
+        content:
+          typeof item.content === 'string'
+            ? item.content
+            : typeof item.text === 'string'
+              ? item.text
+              : '',
+        createdAt:
+          typeof item.createdAt === 'string'
+            ? item.createdAt
+            : new Date().toISOString(),
+      };
+    });
 }
 
 /**

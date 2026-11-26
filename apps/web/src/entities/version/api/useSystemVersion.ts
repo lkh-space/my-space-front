@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ServiceEndpointConfig,
   ServiceVersionInfo,
@@ -8,6 +8,23 @@ import {
 import { DEFAULT_SERVICE_REGISTRY } from './registry';
 
 const TIMEOUT_MS = 3000;
+
+export interface UseSystemVersionOptions {
+  /** false이면 인증 확인이 끝날 때까지 백엔드 서비스 조회를 보류합니다. */
+  enabled?: boolean;
+  /** false이면 OWNER 전용(`requiresOwner: true`) 백엔드 서비스 조회를 생략합니다. */
+  includeOwnerServices?: boolean;
+}
+
+function selectTargetServices(
+  services: ServiceEndpointConfig[],
+  includeOwnerServices: boolean,
+): ServiceEndpointConfig[] {
+  if (includeOwnerServices) {
+    return services;
+  }
+  return services.filter((service) => !service.requiresOwner);
+}
 
 /**
  * 단일 엔드포인트의 버전 정보를 비동기로 조회 (타임아웃 3초 적용)
@@ -25,6 +42,8 @@ export async function fetchEndpointVersion(
   try {
     const res = await fetch(endpoint, {
       method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
@@ -45,13 +64,13 @@ export async function fetchEndpointVersion(
     const data: VersionPayload = await res.json();
     return {
       id,
-      name,
+      name: name || data.name || id,
       endpoint,
       status: 'online',
       version: data.version,
       gitBranch: data.gitBranch,
-      gitCommit: data.gitCommit,
-      buildTime: data.buildTime,
+      gitCommit: data.gitCommit ?? data.gitSha,
+      buildTime: data.buildTime ?? data.builtAt,
       env: data.env,
       isCritical,
     };
@@ -76,7 +95,16 @@ export async function fetchEndpointVersion(
  */
 export function useSystemVersion(
   services: ServiceEndpointConfig[] = DEFAULT_SERVICE_REGISTRY,
+  options: UseSystemVersionOptions = {},
 ): SystemVersionState {
+  const enabled = options.enabled ?? true;
+  const includeOwnerServices = options.includeOwnerServices ?? true;
+
+  const targetServices = useMemo(
+    () => selectTargetServices(services, includeOwnerServices),
+    [services, includeOwnerServices],
+  );
+
   const [frontend, setFrontend] = useState<ServiceVersionInfo>({
     id: 'frontend',
     name: 'Frontend (Web)',
@@ -85,7 +113,7 @@ export function useSystemVersion(
   });
 
   const [backendServices, setBackendServices] = useState<ServiceVersionInfo[]>(() =>
-    services.map((s) => ({
+    targetServices.map((s) => ({
       id: s.id,
       name: s.name,
       endpoint: s.endpoint,
@@ -99,7 +127,6 @@ export function useSystemVersion(
   const loadAllVersions = useCallback(async () => {
     setIsLoading(true);
 
-    // 1. 프론트엔드와 백엔드 서비스들 병렬 요청
     const frontendPromise = fetchEndpointVersion(
       'frontend',
       'Frontend (Web)',
@@ -107,7 +134,23 @@ export function useSystemVersion(
       true,
     );
 
-    const backendPromises = services.map((s) =>
+    if (!enabled) {
+      const frontendRes = await frontendPromise;
+      setFrontend(frontendRes);
+      setBackendServices(
+        targetServices.map((s) => ({
+          id: s.id,
+          name: s.name,
+          endpoint: s.endpoint,
+          status: 'loading',
+          isCritical: s.isCritical,
+        })),
+      );
+      setIsLoading(false);
+      return;
+    }
+
+    const backendPromises = targetServices.map((s) =>
       fetchEndpointVersion(s.id, s.name, s.endpoint, s.isCritical),
     );
 
@@ -119,7 +162,7 @@ export function useSystemVersion(
     setFrontend(frontendRes);
     setBackendServices(backendResults);
     setIsLoading(false);
-  }, [services]);
+  }, [enabled, targetServices]);
 
   useEffect(() => {
     let isMounted = true;
@@ -134,7 +177,25 @@ export function useSystemVersion(
         true,
       );
 
-      const backendPromises = services.map((s) =>
+      if (!enabled) {
+        const frontendRes = await frontendPromise;
+        if (isMounted) {
+          setFrontend(frontendRes);
+          setBackendServices(
+            targetServices.map((s) => ({
+              id: s.id,
+              name: s.name,
+              endpoint: s.endpoint,
+              status: 'loading',
+              isCritical: s.isCritical,
+            })),
+          );
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      const backendPromises = targetServices.map((s) =>
         fetchEndpointVersion(s.id, s.name, s.endpoint, s.isCritical),
       );
 
@@ -155,7 +216,7 @@ export function useSystemVersion(
     return () => {
       isMounted = false;
     };
-  }, [services]);
+  }, [enabled, targetServices]);
 
   // 시스템 종합 상태 판정
   const hasError =
@@ -182,8 +243,8 @@ export function useSystemVersion(
   const displayStatus = hasError
     ? 'error'
     : allOnline
-    ? 'online'
-    : 'loading';
+      ? 'online'
+      : 'loading';
 
   return {
     frontend,

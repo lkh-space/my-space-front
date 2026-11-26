@@ -42,6 +42,51 @@ function dispatchHttpAuthEvent(
 }
 
 /**
+ * Retry-After 헤더 값(정수 초 또는 HTTP-date)을 초 단위 대기 시간으로 파싱합니다.
+ */
+export function parseRetryAfterHeader(
+  value: string | null | undefined,
+): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number.parseInt(trimmed, 10);
+    return Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedMs)) {
+    return undefined;
+  }
+  const diffSeconds = Math.ceil((parsedMs - Date.now()) / 1000);
+  return Math.max(0, diffSeconds);
+}
+
+/**
+ * 쓰기 요청(Idempotency-Key 헤더)에 사용할 UUID v4 식별자를 생성합니다.
+ */
+export function createIdempotencyKey(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const rand = Math.floor(Math.random() * 16);
+    const val = ch === 'x' ? rand : (rand & 0x3) | 0x8;
+    return val.toString(16);
+  });
+}
+
+/**
  * 응답 객체로부터 에러 본문(v1 JSON 및 v2 RFC 9457 application/problem+json)을 파싱하고
  * 401/403 전역 이벤트를 발행한 뒤 ApiError 또는 Error를 생성합니다.
  */
@@ -50,6 +95,9 @@ async function handleResponseError(
   requestUrl: string,
 ): Promise<never> {
   const contentType = response.headers?.get?.('content-type') || '';
+  const retryAfterSeconds = parseRetryAfterHeader(
+    response.headers?.get?.('retry-after'),
+  );
 
   if (
     contentType.includes('application/json') ||
@@ -64,6 +112,26 @@ async function handleResponseError(
           statusCode:
             errorJson.statusCode ?? errorJson.status ?? response.status,
           path: errorJson.path || errorJson.instance || requestUrl,
+          retryAfterSeconds: errorJson.retryAfterSeconds ?? retryAfterSeconds,
+        });
+        dispatchHttpAuthEvent(
+          response.status || apiError.statusCode,
+          apiError.code,
+          apiError.message,
+          requestUrl,
+        );
+        throw apiError;
+      }
+
+      if (errorJson && contentType.includes('application/problem+json')) {
+        const resolvedStatus =
+          errorJson.statusCode ?? errorJson.status ?? response.status;
+        const apiError = new ApiError({
+          ...(errorJson as ApiErrorResponse),
+          statusCode: resolvedStatus,
+          code: `HTTP_${resolvedStatus}`,
+          path: errorJson.path || errorJson.instance || requestUrl,
+          retryAfterSeconds: errorJson.retryAfterSeconds ?? retryAfterSeconds,
         });
         dispatchHttpAuthEvent(
           response.status || apiError.statusCode,
@@ -127,6 +195,21 @@ async function handleResponseError(
       message: fallbackMessage,
       timestamp: new Date().toISOString(),
       path: requestUrl,
+      retryAfterSeconds,
+    });
+  }
+
+  if (
+    (response.status === 429 || response.status === 503) &&
+    retryAfterSeconds !== undefined
+  ) {
+    throw new ApiError({
+      statusCode: response.status,
+      code: `HTTP_${response.status}`,
+      message: fallbackMessage,
+      timestamp: new Date().toISOString(),
+      path: requestUrl,
+      retryAfterSeconds,
     });
   }
 
@@ -279,6 +362,37 @@ export async function downloadBlob(
     method: 'POST',
     credentials: 'same-origin',
     body: formData,
+    ...init,
+    headers: {
+      ...init?.headers,
+    },
+  });
+
+  if (!response.ok) {
+    await handleResponseError(response, url);
+  }
+
+  const contentDisposition = response.headers.get('content-disposition');
+  const filename = extractFilenameFromContentDisposition(
+    contentDisposition,
+    fallbackFilename,
+  );
+  const blob = await response.blob();
+
+  return { blob, filename };
+}
+
+/**
+ * GET 요청으로 바이너리 파일(Blob)을 다운로드합니다 (same-origin 쿠키 포함).
+ */
+export async function downloadGetBlob(
+  url: string,
+  fallbackFilename: string,
+  init?: RequestInit,
+): Promise<DownloadResult> {
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
     ...init,
     headers: {
       ...init?.headers,

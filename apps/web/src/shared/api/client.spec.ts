@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { postFormData, postJson, downloadBlob, getJson } from './client';
+import {
+  postFormData,
+  postJson,
+  downloadBlob,
+  downloadGetBlob,
+  getJson,
+  createIdempotencyKey,
+  parseRetryAfterHeader,
+} from './client';
 import {
   clearHttpAuthEventListeners,
   subscribeHttpAuthEvents,
@@ -289,6 +297,105 @@ describe('api client', () => {
           path: '/api/v1/documents',
         },
       ]);
+    });
+
+    it('Retry-After 헤더(정수 초 및 HTTP-date)와 code 없는 problem+json 응답을 처리해야 한다', async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new Headers({
+            'content-type': 'application/problem+json',
+            'retry-after': '15',
+          }),
+          json: async () => ({
+            status: 503,
+            code: 'ERR_HOLIDAY_UNAVAILABLE',
+            detail: '공휴일 정보를 일시적으로 조회할 수 없습니다.',
+          }),
+        } as unknown as Response)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: new Headers({
+            'content-type': 'application/problem+json',
+            'retry-after': '120',
+          }),
+          json: async () => ({
+            status: 429,
+            title: 'Too Many Requests',
+            detail: '잠시 후 다시 시도하세요.',
+            traceId: 'trace-429',
+          }),
+        } as unknown as Response);
+
+      try {
+        await getJson('/api/v1/holidays?year=2026');
+        expect.unreachable('ApiError가 발생해야 합니다');
+      } catch (err) {
+        expect(err).toBeInstanceOf(ApiError);
+        const apiError = err as ApiError;
+        expect(apiError.code).toBe('ERR_HOLIDAY_UNAVAILABLE');
+        expect(apiError.retryAfterSeconds).toBe(15);
+      }
+
+      try {
+        await getJson('/api/v1/notes/search?q=test');
+        expect.unreachable('ApiError가 발생해야 합니다');
+      } catch (err) {
+        expect(err).toBeInstanceOf(ApiError);
+        const apiError = err as ApiError;
+        expect(apiError.code).toBe('HTTP_429');
+        expect(apiError.statusCode).toBe(429);
+        expect(apiError.traceId).toBe('trace-429');
+        expect(apiError.retryAfterSeconds).toBe(120);
+      }
+
+      expect(parseRetryAfterHeader('30')).toBe(30);
+      const futureDate = new Date(Date.now() + 10_000).toUTCString();
+      const parsedFuture = parseRetryAfterHeader(futureDate);
+      expect(parsedFuture).toBeGreaterThanOrEqual(8);
+      expect(parsedFuture).toBeLessThanOrEqual(11);
+      expect(parseRetryAfterHeader('invalid-date')).toBeUndefined();
+    });
+  });
+
+  describe('createIdempotencyKey & downloadGetBlob', () => {
+    it('createIdempotencyKey는 UUID v4 형식의 고유 키를 생성해야 한다', () => {
+      const key1 = createIdempotencyKey();
+      const key2 = createIdempotencyKey();
+      expect(key1).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      expect(key1).not.toBe(key2);
+    });
+
+    it('downloadGetBlob은 GET 요청에 credentials: same-origin을 포함해 Blob과 파일명을 반환해야 한다', async () => {
+      const mockBlob = new Blob(['# Note'], { type: 'text/markdown' });
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({
+          'content-disposition': 'attachment; filename="note.md"',
+        }),
+        blob: async () => mockBlob,
+      } as unknown as Response);
+
+      const res = await downloadGetBlob(
+        '/api/v1/documents/doc-1/export?format=md',
+        'fallback.md',
+      );
+      expect(res.blob).toBe(mockBlob);
+      expect(res.filename).toBe('note.md');
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/v1/documents/doc-1/export?format=md',
+        expect.objectContaining({
+          method: 'GET',
+          credentials: 'same-origin',
+        }),
+      );
     });
   });
 });

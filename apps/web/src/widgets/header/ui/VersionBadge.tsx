@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { useOptionalCurrentUser } from '../../../entities/auth';
 import { useSystemVersion } from '../../../entities/version';
 import { VersionPopover } from './VersionPopover';
 
 export const VersionBadge: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const auth = useOptionalCurrentUser();
   const {
     frontend,
     backendServices,
@@ -11,7 +13,10 @@ export const VersionBadge: React.FC = () => {
     displayStatus,
     refetch,
     isLoading,
-  } = useSystemVersion();
+  } = useSystemVersion(undefined, {
+    enabled: auth ? !auth.isLoading : true,
+    includeOwnerServices: auth ? auth.isOwner : true,
+  });
 
   const isError = displayStatus === 'error';
   const isOnline = displayStatus === 'online';

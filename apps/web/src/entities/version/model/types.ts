@@ -1,9 +1,11 @@
 export interface VersionPayload {
-  name: string;
+  name?: string;
   version: string;
   gitBranch?: string;
   gitCommit?: string;
+  gitSha?: string;
   buildTime?: string;
+  builtAt?: string;
   env?: string;
 }
 
@@ -12,6 +14,7 @@ export interface ServiceEndpointConfig {
   name: string;
   endpoint: string;
   isCritical?: boolean;
+  requiresOwner?: boolean;
 }
 
 export type ServiceStatus = 'online' | 'error' | 'loading';

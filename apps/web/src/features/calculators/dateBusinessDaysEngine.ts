@@ -38,6 +38,11 @@ export interface ExcludedDayDetail {
   isWeekend: boolean;
 }
 
+export interface HolidayLookup {
+  isYearSupported: (year: number) => boolean;
+  findHoliday: (dateStr: string) => HolidayEntry | undefined;
+}
+
 export interface BusinessDaysRangeInput {
   startDate: string;
   endDate: string;
@@ -46,6 +51,7 @@ export interface BusinessDaysRangeInput {
   excludeWeekends: boolean;
   excludePublicHolidays: boolean;
   customExcludeDates?: readonly string[];
+  holidayLookup?: HolidayLookup;
 }
 
 export interface BusinessDaysRangeResult {
@@ -69,6 +75,7 @@ export interface DateOffsetInput {
   excludeWeekends: boolean;
   excludePublicHolidays: boolean;
   customExcludeDates?: readonly string[];
+  holidayLookup?: HolidayLookup;
 }
 
 export interface DateOffsetResult {
@@ -276,6 +283,9 @@ export function calculateBusinessDaysRange(
   }
 
   const customSet = normalizeCustomDates(input.customExcludeDates);
+  const checkYearSupported =
+    input.holidayLookup?.isYearSupported ?? isHolidayYearSupported;
+  const lookupHoliday = input.holidayLookup?.findHoliday ?? findKoreanHoliday;
   const excludedDetails: ExcludedDayDetail[] = [];
   const unsupportedYearSet = new Set<number>();
 
@@ -292,12 +302,12 @@ export function calculateBusinessDaysRange(
     const dateStr = formatUtcDateString(ms);
     const weekdayLabel = WEEKDAY_LABELS[dayOfWeek];
 
-    if (input.excludePublicHolidays && !isHolidayYearSupported(year)) {
+    if (input.excludePublicHolidays && !checkYearSupported(year)) {
       unsupportedYearSet.add(year);
     }
 
     const publicHoliday = input.excludePublicHolidays
-      ? findKoreanHoliday(dateStr)
+      ? lookupHoliday(dateStr)
       : undefined;
     const isCustomHoliday = customSet.has(dateStr);
 
@@ -432,6 +442,9 @@ export function calculateTargetDateByOffset(
   }
 
   const customSet = normalizeCustomDates(input.customExcludeDates);
+  const checkYearSupported =
+    input.holidayLookup?.isYearSupported ?? isHolidayYearSupported;
+  const lookupHoliday = input.holidayLookup?.findHoliday ?? findKoreanHoliday;
   const direction = input.offsetDays > 0 ? 1 : -1;
   const targetCount = Math.abs(input.offsetDays);
 
@@ -454,7 +467,7 @@ export function calculateTargetDateByOffset(
     const dateStr = formatUtcDateString(currentMs);
     const weekdayLabel = WEEKDAY_LABELS[dayOfWeek];
 
-    if (input.excludePublicHolidays && !isHolidayYearSupported(year)) {
+    if (input.excludePublicHolidays && !checkYearSupported(year)) {
       unsupportedYearSet.add(year);
     }
 
@@ -464,7 +477,7 @@ export function calculateTargetDateByOffset(
     }
 
     const publicHoliday = input.excludePublicHolidays
-      ? findKoreanHoliday(dateStr)
+      ? lookupHoliday(dateStr)
       : undefined;
     if (publicHoliday) {
       skippedHolidays.push({

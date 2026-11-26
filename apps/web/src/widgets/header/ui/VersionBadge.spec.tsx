@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { AuthProvider } from '../../../entities/auth';
 import { VersionBadge } from './VersionBadge';
 
 describe('VersionBadge Component', () => {
@@ -111,7 +112,7 @@ describe('VersionBadge Component', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('팝오버에 Backend Core API와 AI Workspace Engine이 모두 렌더링되어야 한다', async () => {
+  it('팝오버에 Backend API Service와 AI Service가 모두 렌더링되어야 한다', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url === '/version') {
         return Promise.resolve({
@@ -128,10 +129,8 @@ describe('VersionBadge Component', () => {
           ok: true,
           status: 200,
           json: async () => ({
-            name: '@my-space/ai',
             version: '0.1.0',
-            gitBranch: 'main',
-            gitCommit: '0ea8c59',
+            gitSha: '0ea8c59',
           }),
         });
       }
@@ -140,10 +139,8 @@ describe('VersionBadge Component', () => {
           ok: true,
           status: 200,
           json: async () => ({
-            name: '@my-space/api',
             version: '0.1.0',
-            gitBranch: 'main',
-            gitCommit: '586e4d3',
+            gitSha: '586e4d3',
           }),
         });
       }
@@ -159,8 +156,48 @@ describe('VersionBadge Component', () => {
     const chip = screen.getByRole('button', { name: /시스템 버전 확인/ });
     fireEvent.click(chip);
 
-    expect(screen.getByText('Backend Core API')).toBeTruthy();
-    expect(screen.getByText('AI Workspace Engine')).toBeTruthy();
+    expect(screen.getByText('Backend API Service')).toBeTruthy();
+    expect(screen.getByText('AI Service')).toBeTruthy();
     expect(screen.getByText('/api/v1/ai/version')).toBeTruthy();
+  });
+
+  it('GUEST 세션에서는 OWNER 전용 백엔드 /version 엔드포인트를 호출하지 않아야 한다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        name: 'my-space-frontend',
+        version: '0.2.0',
+      }),
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <AuthProvider
+        initialUser={{
+          username: 'demo',
+          displayName: '체험 사용자',
+          role: 'GUEST',
+        }}
+        initialLoading={false}
+        enableSessionSync={false}
+      >
+        <VersionBadge />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('v0.2.0')).toBeTruthy();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/version', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: /시스템 버전 확인/ }));
+    expect(
+      screen.getByText(
+        '백엔드 서비스 버전 정보는 OWNER 로그인 후 확인할 수 있습니다.',
+      ),
+    ).toBeTruthy();
   });
 });

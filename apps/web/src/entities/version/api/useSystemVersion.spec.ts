@@ -116,4 +116,72 @@ describe('useSystemVersion & fetchEndpointVersion', () => {
     expect(result.current.displayStatus).toBe('error');
     expect(result.current.backendServices[0].status).toBe('error');
   });
+
+  it('백엔드 v2 {version, gitSha, builtAt} 응답을 매핑하고 credentials: same-origin을 전달해야 한다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        version: '2.0.0',
+        gitSha: 'eb9e199',
+        builtAt: '2026-11-26T09:00:00Z',
+      }),
+    } as Response);
+
+    const res = await fetchEndpointVersion(
+      'backend-api',
+      'Backend API Service',
+      '/api/v1/version',
+    );
+    expect(res.status).toBe('online');
+    expect(res.version).toBe('2.0.0');
+    expect(res.gitCommit).toBe('eb9e199');
+    expect(res.buildTime).toBe('2026-11-26T09:00:00Z');
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/v1/version',
+      expect.objectContaining({
+        credentials: 'same-origin',
+        cache: 'no-store',
+      }),
+    );
+  });
+
+  it('includeOwnerServices가 false이면 OWNER 전용 백엔드 서비스 조회를 생략해야 한다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        name: 'my-space-frontend',
+        version: '0.1.0',
+      }),
+    } as Response);
+    global.fetch = fetchMock;
+
+    const testServices: ServiceEndpointConfig[] = [
+      {
+        id: 'backend-api',
+        name: 'Backend API Service',
+        endpoint: '/api/v1/version',
+        requiresOwner: true,
+      },
+      {
+        id: 'backend-ai',
+        name: 'AI Service',
+        endpoint: '/api/v1/ai/version',
+        requiresOwner: true,
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useSystemVersion(testServices, { includeOwnerServices: false }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/version', expect.anything());
+    expect(result.current.backendServices).toEqual([]);
+    expect(result.current.allOnline).toBe(true);
+    expect(result.current.displayBadgeText).toBe('v0.1.0');
+  });
 });

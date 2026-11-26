@@ -155,7 +155,12 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
           <span>Backend Services ({backendServices.length})</span>
         </div>
 
-        {backendServices.map((service) => {
+        {backendServices.length === 0 ? (
+          <div className="version-loading-box">
+            <span>백엔드 서비스 버전 정보는 OWNER 로그인 후 확인할 수 있습니다.</span>
+          </div>
+        ) : (
+          backendServices.map((service) => {
           const isOnline = service.status === 'online';
           const isError = service.status === 'error';
 
@@ -238,15 +243,18 @@ export const VersionPopover: React.FC<VersionPopoverProps> = ({
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* Popover Footer */}
       <div className="version-popover-footer">
         <span className="version-footer-note">
-          {backendServices.length > 1
-            ? `${backendServices.length} Backend Services Monitored`
-            : `API Endpoint: ${backendServices[0]?.endpoint || '/api/v1/version'}`}
+          {backendServices.length === 0
+            ? 'Frontend Web Client Only'
+            : backendServices.length > 1
+              ? `${backendServices.length} Backend Services Monitored`
+              : `API Endpoint: ${backendServices[0]?.endpoint || '/api/v1/version'}`}
         </span>
 
         <button

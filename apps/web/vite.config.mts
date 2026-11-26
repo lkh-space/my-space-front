@@ -11,6 +11,10 @@ export default defineConfig(({ mode }) => {
     env.VITE_BACKEND_URL ||
     process.env.VITE_BACKEND_URL ||
     'https://api.homelab.local';
+  const aiBackendUrl =
+    env.VITE_AI_BACKEND_URL ||
+    process.env.VITE_AI_BACKEND_URL ||
+    'http://localhost:3001';
 
   return {
     root: import.meta.dirname,
@@ -20,23 +24,22 @@ export default defineConfig(({ mode }) => {
       port: 4200,
       host: '0.0.0.0',
       proxy: {
-        '/api/v1/ai/version': {
-          target:
-            env.VITE_AI_BACKEND_URL ||
-            process.env.VITE_AI_BACKEND_URL ||
-            'http://localhost:3001',
+        '/api/v1/version': {
+          target: backendUrl,
           changeOrigin: true,
           secure: false,
-          rewrite: () => '/api/v1/version',
+          rewrite: () => '/version',
+        },
+        '/api/v1/ai/version': {
+          target: aiBackendUrl,
+          changeOrigin: true,
+          secure: false,
+          rewrite: () => '/version',
         },
         '/api/v1/ai': {
-          target:
-            env.VITE_AI_BACKEND_URL ||
-            process.env.VITE_AI_BACKEND_URL ||
-            'http://localhost:3001',
+          target: aiBackendUrl,
           changeOrigin: true,
           secure: false,
-          ws: true,
         },
         '/api': {
           target: backendUrl,
