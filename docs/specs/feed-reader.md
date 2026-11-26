@@ -1,61 +1,90 @@
 ---
 status: implemented
 owner: "@bob (Keunhyeok Lim)"
-last-updated: 2026-11-23
+last-updated: 2026-11-26
 ---
 
 # 피드 리더 화면 및 인터랙션 사양서 (Feed Reader Specification)
 
 ## 1. 개요 (Summary)
-`공간 › 피드 리더 (SCR-020)`는 기술 블로그 및 웹사이트의 RSS 피드를 등록하고, 최신 아티클을 수집하여 읽기 친화적인 본문(Readability)으로 열람하며, 관심 키워드 및 제외 규칙으로 노이즈를 필터링하는 피드 애그리게이터 화면이다.
+
+`공간 › 피드 리더 (/spaces/feeds)`는 기술 블로그 및 웹사이트의 RSS/Atom 피드를 등록하고, 최신 아티클을 수집해 읽기 친화적인 본문으로 열람하며, 관심 키워드 가중치 및 제외 규칙으로 노이즈를 필터링하는 피드 애그리게이터 화면입니다.
+
+UI는 [`DESIGN.md`](../../DESIGN.md)(Clean Light Mode)를 준수하며, 백엔드 v2 API 규격은 [`backend-v2-integration.md §4`](../../backend-v2-integration.md)를 따릅니다.
+
+---
 
 ## 2. 목표 및 제외 대상 (Goals / Non-goals)
-- **목표 (Goals)**:
-  - Figma `SCR-020` 확정 레이아웃 기준: 상단 소스·키워드 필터 바 + 좌측 아티클 목록 / 우측 Readability 본문 리더 2열 구조
-  - '모두 읽음(Mark All Read)' 일괄 처리 액션
-  - 단일 `키워드 필터 설정` 팝업(`?modal=keyword-filter`, 관심 가중치·제외 규칙·키워드 삭제 + 취소/`✕` 닫기) 및 `구독 출처 관리/RSS 추가` 모달(`?modal=feed-sources`, 삭제 확인 포함) 연동
-  - 원문 새 탭 열기 및 오프라인 읽기 상태 캐싱
-- **제외 대상 (Non-goals)**:
-  - 소셜 미디어(Twitter, LinkedIn) 연동 (RSS/Atom 규격에 집중)
-  - 상용 유료 구독 과금 기능
+
+### 목표 (Goals)
+* 상단 출처·읽음·분류 필터 바 + 좌측 아티클 목록 / 우측 본문 리더 2열 구조 (모바일 목록/리더 전환 지원)
+* 커서 기반 페이지네이션 및 **동일 `snapshotAt` 기준 '모두 읽음(`POST /api/v1/feed-items/read-all`)'** 지원
+* 단일 `키워드 필터 설정` 팝업(`?modal=keyword-filter`) 및 `구독 출처 관리` 모달(`?modal=feed-sources`)
+* 본문 추출 실패(`contentStatus: 'FAILED'`) 시 요약문 및 안전 검사된 원문 새 탭 링크 제공
+
+### 제외 대상 (Non-goals)
+* 소셜 미디어(Twitter, LinkedIn) 직접 크롤링
+* 상용 유료 구독 관리 및 AI 요약 생성
+
+---
 
 ## 3. 유스케이스 및 사용자 흐름 (Use Cases)
-- **UC-01 (피드 조회 및 본문 열람)**: 사용자가 상단 소스·키워드 필터 바에서 출처 또는 키워드를 선택하면 좌측 아티클 목록이 필터링되고, 카드를 클릭하면 우측 Readability 리더에 본문이 렌더링된다.
-- **UC-02 (모두 읽음 일괄 처리)**: 상단 '모두 읽음' 버튼을 누르면 현재 선택된 채널(또는 전체 피드)의 모든 미열람 아티클이 읽음 상태로 즉시 변경된다.
-- **UC-03 (관심 키워드 가중치 및 필터)**: `키워드 필터 설정` 팝업(`?modal=keyword-filter`)에서 관심 키워드와 가중치(`+1`~`+10`)를 등록·조정하면 일치하는 글이 우선 배치되고 강조 표시된다.
-- **UC-04 (제외 키워드 숨김 및 삭제)**: 동일 `키워드 필터 설정` 팝업의 제외 키워드 영역에서 '채용', '광고' 등을 등록하면 목록에서 해당 글이 자동 숨김 처리되며, 기존 키워드는 같은 팝업 내에서 즉시 삭제할 수 있다. (상단 `✕`/하단 `취소` 또는 `저장하고 닫기`로 닫음)
-- **UC-05 (구독 출처 관리 및 삭제 확인)**: `구독 및 키워드 관리` 또는 `RSS 피드 추가` 액션에서 출처 관리 모달(`?modal=feed-sources`)을 열어 새 RSS를 등록하거나 출처 삭제 시 확인을 거쳐 채널 및 수집 글을 제거한다.
 
-## 4. 화면 및 컴포넌트 요구사항 (UI / Component Specs)
-- **레이아웃**: 공통 2단 셸 우측 본문 영역에 **상단 소스·키워드 필터 바 + 좌측 아티클 목록 / 우측 Readability 본문 리더 2열 구조**를 배치한다. 모바일(375px)에서는 목록/본문 리더 1열 전환 및 바텀 시트 모달을 사용한다. (`SCR-020` 시안의 `요약 포인트` 박스는 `PRD-001` "AI 요약 미사용" 원칙에 따라 제거하거나 원문 리드 발췌로 한정한다.)
-- **UI 상태 매트릭스**:
-  - `Loading`: 피드 카드 형태의 스켈레톤 UI 6개 표시
-  - `Empty`: "구독 중인 피드가 없습니다. 첫 RSS 피드를 추가해 보세요." + 피드 추가 버튼
-  - `Filter Empty`: "선택한 키워드와 일치하는 글이 없습니다. 필터를 재설정해 보세요."
-  - `Error`: 카드 내 "피드를 불러오지 못했습니다. [다시 시도]" 버튼
+* **UC-01 (피드 목록·본문 조회)**: 필터·출처 조건으로 목록을 조회한 뒤 첫 응답의 `snapshotAt`과 `meta.nextCursor`를 유지하며 추가 페이지를 로드합니다. 글 선택 시 `GET /api/v1/feed-items/{id}`로 상세 본문을 읽고 미읽음이면 `PATCH /api/v1/feed-items/{id}/read`를 명시 호출합니다.
+* **UC-02 (모두 읽음 일괄 처리)**: 첫 목록 응답의 `snapshotAt`과 현재 활성 필터(`sourceId`, `classification`, `isStarred`, `tag` 중 사용 값만)를 `POST /api/v1/feed-items/read-all`로 전송합니다(`cursor`, `limit`, `isRead` 제외). 필터 전환/새로고침 시 이전 `snapshotAt`과 커서를 초기화하여 필터 변경 직전 스냅샷 혼선을 방지합니다.
+* **UC-03 (관심·제외 키워드 규칙 관리)**: `INCLUDE`(가중치 `1~10`) 또는 `EXCLUDE`(가중치 `0`) 규칙을 등록·수정·삭제하면 서버 재분류 결과에 맞춰 첫 페이지(`snapshotAt` 갱신)부터 다시 조회합니다.
+* **UC-04 (구독 출처 관리 및 수동 수집)**: RSS 출처 등록, 활성/중지 토글, 삭제 및 수동 수집 요청(`202 { jobId, status }`) 후 출처 목록과 글 목록을 재조회합니다.
+
+---
+
+## 4. 화면 및 UI 상태 매트릭스
+
+* **Loading**: 좌측 목록 및 우측 리더 영역 스켈레톤 UI 표시
+* **Empty**: 필터 조건에 맞는 글이 없을 때 필터 초기화 및 구독 출처 관리 버튼 제공
+* **Error**: 목록 조회 실패 시 `StateView(kind="error")` 및 다시 시도 버튼 표시, 변경 작업 실패 시 토스트 오류 안내
+* **GUEST 모드**: `GET /api/v1/samples/feeds` 초기 1회 하이드레이션 후 `GuestSandboxStore`에서 인메모리 분류·읽음·별표·규칙 처리 (개인 피드 API 호출 없음)
+
+---
 
 ## 5. 클라이언트 상태 및 데이터 흐름 (State & Data Flow)
-- **TanStack Query 키**: `['feeds', 'sources']`, `['feeds', 'items', { sourceId, filter, tag }]`, `['feeds', 'filter-rules']`
-- **로컬 모달 상태**: URL 쿼리 파라미터(`?modal=keyword-filter`, `?modal=feed-sources`)로 바인딩하여 브라우저 뒤로 가기 시 자연스럽게 닫히도록 구성.
-- **방문자 샌드박스 연동**: `isGuest = true`일 때는 `GuestSandboxStore`의 모의 피드 시드를 수정하며 백엔드로 요청을 보내지 않음.
+
+* **비동기 및 세대 격리**: 외부 캐싱 라이브러리 없이 React 로컬 상태 + `AbortController` + `sessionGeneration` 가드로 구현되어 계정/역할 전환 및 로그아웃 시 이전 세대의 늦은 응답을 폐기합니다.
+* **커서 및 스냅샷 관리**: 필터 변경·재조회 시 `snapshotAt`, `nextCursor`, `hasMore`를 즉시 초기화하고, 첫 응답의 `snapshotAt`이 확정되기 전에는 일괄 읽음(`모두 읽음`)을 비활성화합니다. `classification` 생략 시 서버는 `EXCLUDED`를 숨기며, 숨김 글 조회는 `classification=EXCLUDED`를 사용합니다.
+* **URL 쿼리 동기화**: `?feedId=`, `?filter=all|unread|starred`, `?view=default|priority|excluded`, `?tag=`, `?modal=keyword-filter|feed-sources`를 URL 쿼리와 동기화합니다.
+
+---
 
 ## 6. API 연동 규격 (API Integration)
-백엔드 기준 계약([BE-003](../../../../my-space-docs/backend/be-003-api-spec.md))과 일치시킨다:
-- `GET /api/v1/feed-sources`: 등록된 RSS 피드 출처 목록 조회 (`listFeedSources`)
-- `POST /api/v1/feed-sources`: 새 RSS 피드 URL 등록 (`createFeedSource`)
-- `PATCH /api/v1/feed-sources/{id}`: 출처 활성/중지 토글 (`updateFeedSource`)
-- `DELETE /api/v1/feed-sources/{id}`: 출처 및 소속 글 삭제 (`deleteFeedSource`)
-- `POST /api/v1/feed-sources/{id}/sync`: 출처 수동 수집 작업 접수 (`syncFeedSource`)
-- `GET /api/v1/feed-items`: 피드 글 목록 조회 (`listFeedItems`)
-- `GET /api/v1/feed-items/{id}`: 피드 본문 및 Readability 추출 대체 결과 조회 (`getFeedItem`)
-- `PATCH /api/v1/feed-items/{id}/read`: 읽음 목표 값 설정 (`markFeedItemRead`)
-- `PATCH /api/v1/feed-items/{id}/star`: 북마크 목표 값 설정 (`toggleFeedItemStar`)
-- `GET /api/v1/feed-filter-rules`, `POST /api/v1/feed-filter-rules`, `PUT /api/v1/feed-filter-rules/{id}`, `DELETE /api/v1/feed-filter-rules/{id}`: 관심/제외 키워드 규칙 CRUD
+
+모든 경로 앞에 `/api/v1`을 사용합니다 (OWNER 전용, `credentials: 'same-origin'`).
+
+* **구독 출처**:
+  * `GET /api/v1/feed-sources?page=&limit=` (`{ items, meta }`)
+  * `POST /api/v1/feed-sources` (`{ url }`) → `201 FeedSource`
+  * `PATCH /api/v1/feed-sources/{id}` (`{ isActive }`) → `200 FeedSource`
+  * `DELETE /api/v1/feed-sources/{id}` → `204`
+  * `POST /api/v1/feed-sources/{id}/sync` → `202 { jobId, status }`
+* **피드 글**:
+  * `GET /api/v1/feed-items?cursor=&limit=&sourceId=&classification=&isStarred=&isRead=&tag=&snapshotAt=` (`{ items, meta: { nextCursor, hasMore }, snapshotAt }`)
+  * `GET /api/v1/feed-items/{id}` → `200 FeedItem`
+  * `PATCH /api/v1/feed-items/{id}/read` (`{ isRead }`) → `200 FeedItem`
+  * `PATCH /api/v1/feed-items/{id}/star` (`{ isStarred }`) → `200 FeedItem`
+  * `POST /api/v1/feed-items/read-all` (`{ snapshotAt, sourceId?, classification?, isStarred?, tag? }`) → `200 { updatedCount, snapshotAt }`
+* **키워드 규칙**:
+  * `GET /api/v1/feed-filter-rules?page=&limit=` (`{ items, meta }`)
+  * `POST /api/v1/feed-filter-rules`, `PUT /api/v1/feed-filter-rules/{id}` (`{ keyword, ruleType, weight, isActive }`)
+  * `DELETE /api/v1/feed-filter-rules/{id}` → `204`
+
+---
 
 ## 7. 에러 핸들링 및 사용자 피드백 (Error Handling)
-- 유효하지 않은 RSS URL 입력 시 인라인 에러 ("유효한 RSS/Atom 피드 주소를 입력해 주세요.")
-- 본문 추출 실패 시 RSS 원본 요약문 제공 및 `[원문 웹사이트 열기]` 버튼 강조
-- 일괄 읽음 처리 실패 시 에러 토스트 출력 및 기존 읽음 상태 롤백(낙관적 업데이트 복원)
+
+* 유효하지 않은 RSS URL 또는 중복 출처/키워드(`409`) 발생 시 모달 인라인 에러 표시
+* `contentStatus === 'FAILED'` 또는 본문 미존재 시 원문 추출 제한 안내 콜아웃과 요약문·외부 안전 링크(`http:`/`https:` 검증) 제공
+* 읽음/별표/일괄 읽음/목록 추가 로드 실패 시 오류 토스트 노출
+
+---
 
 ## 8. 오픈 질문 (Open Questions)
-- 현재 `BE-003`에는 단건 읽음(`PATCH /api/v1/feed-items/{id}/read`)만 정의되어 있으므로, 상단 '모두 읽음 처리'를 위한 일괄 API(`markAllFeedItemsRead`)를 백엔드 계약에 추가할지 여부 확인 필요.
+
+* 없음 (`read-all` 및 `snapshotAt` v2 계약 확정 및 구현 완료).

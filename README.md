@@ -26,10 +26,10 @@ my-space-front/
 │   └── web/                   # 단일 웹 애플리케이션
 │       ├── src/
 │       │   ├── app/           # 루트 라우터, 엔트리 및 프로바이더
-│       │   ├── pages/         # 라우트 단위 페이지 컴포넌트 (대시보드, PDF, DBML, Docs, AI)
-│       │   ├── widgets/       # 합성 위젯 (Header, ShellLayout, SideNav, BottomNav)
-│       │   ├── features/      # 사용자 인터랙션 기능 단위 (Markdown 에디터/렌더러, AI 등)
-│       │   ├── entities/      # 비즈니스 도메인 모델 및 API 연동 (Auth, AI, Markdown, Version)
+│       │   ├── pages/         # 라우트 단위 페이지 (홈, 노트, 피드, 일정, 알림, AI, 도구 15종)
+│       │   ├── widgets/       # 합성 위젯 (Header, ShellLayout, SideNav, BottomNav, AuthFeedback)
+│       │   ├── features/      # 사용자 인터랙션 기능 단위 (Markdown, AI, 계산기/개발 도구 등)
+│       │   ├── entities/      # 도메인 모델 및 API (Auth, Home, Markdown, Feed, Schedule, Notification, AI, PDF, Sandbox, Version)
 │       │   ├── shared/        # 공통 API 클라이언트, 다국어(i18n), 환경설정, 유틸리티
 │       │   ├── stories/       # 디자인 토큰 및 UI 컴포넌트 Storybook 스토리
 │       │   └── styles.css     # 시맨틱 디자인 토큰 및 글로벌 스타일

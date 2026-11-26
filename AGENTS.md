@@ -17,8 +17,8 @@ React, TypeScript, Nx 등 일반적인 도구의 기본 사용법은 다루지 �
 
 ### 1.2. 백엔드 연동 관계
 * 백엔드는 별도의 독립 저장소인 `my-space-backend`에서 관리합니다.
-* 프론트엔드 저장소 내에 백엔드 코드를 복제하거나 결합하지 않으며, 백엔드 API 계약(Contract)에 맞춰 클라이언트 연동 계층을 구성합니다.
-* 인증(Authelia 등) 및 통신 방식은 백엔드 설계와 인터페이스가 확정된 후 반영하며, 임의로 인증 체계를 선구현하지 않습니다.
+* 프론트엔드 저장소 내에 백엔드 코드를 복제하거나 결합하지 않으며, 백엔드 API 계약(`backend-v2-integration.md` 및 OpenAPI)에 맞춰 클라이언트 연동 계층을 구성합니다.
+* Authelia ForwardAuth 기반 `GET /api/v1/auth/me` OWNER/GUEST 이중 모드가 연동되어 있으며, 인증·권한 변경은 백엔드 계약 확정 후 반영합니다.
 
 ### 1.3. 현재 실제 기술 스택
 * **Monorepo**: Nx (플러그인 기반 태스크 추론 방식: `@nx/vite`, `@nx/eslint`, `@nx/vitest`)
@@ -132,7 +132,7 @@ React, TypeScript, Nx 등 일반적인 도구의 기본 사용법은 다루지 �
 
 UI 디자인 및 스타일링의 단일 진실 공급원(Single Source of Truth)은 프로젝트 루트의 `DESIGN.md`입니다.
 
-* **현재 상태**: 프로젝트 루트에 Stitch 화면 분석을 기반으로 도출된 `DESIGN.md`가 정식 생성되어 있습니다. AI 에이전트와 개발자는 모든 화면 및 UI 컴포넌트 구현 시 반드시 `DESIGN.md`를 최우선 기준으로 참고하고 준수해야 합니다.
+* **현재 상태**: 프로젝트 루트에 Figma `my-space-v2` (Clean Light Mode)를 기준으로 확정된 `DESIGN.md`가 정식 생성되어 있습니다. AI 에이전트와 개발자는 모든 화면 및 UI 컴포넌트 구현 시 반드시 `DESIGN.md`를 최우선 기준으로 참고하고 준수해야 합니다.
 * **준수 원칙**:
   * 색상 팔레트, Typography, Spacing, Layout, Border radius, 반응형 중단점(Breakpoints), 접근성(a11y) 등은 `DESIGN.md`를 최우선 기준으로 준수합니다.
   * 기존 `DESIGN.md`에 명시되지 않은 새로운 UI 패턴이 필요한 경우 기존 코드 패턴을 먼저 확인합니다.

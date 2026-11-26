@@ -34,4 +34,5 @@
 | [0002](./0002-frontend-docker-deployment-and-runtime-env-strategy.md) | 프론트엔드 Docker 배포 및 런타임 환경변수 동적 주입 전략 | accepted |
 | [0003](./0003-storybook-component-driven-development.md) | 컴포넌트 주도 개발 및 디자인 시스템 문서화를 위한 Nx Storybook 도입 | proposed |
 | [0004](./0004-i18next-internationalization-strategy.md) | 다국어(KR/EN) 지원을 위한 i18next 및 react-i18next 도입 | proposed |
-| [0005](./0005-websocket-realtime-voice-assistant.md) | 웹소켓(WebSocket) 기반 실시간 양방향 음성 비서(STT/TTS) 스트리밍 전환 | proposed |
+| [0005](./0005-websocket-realtime-voice-assistant.md) | 웹소켓(WebSocket) 기반 실시간 양방향 음성 비서(STT/TTS) 스트리밍 전환 | superseded by ADR-0006 |
+| [0006](./0006-http-sse-ai-streaming-and-session-contract.md) | HTTP SSE 기반 AI 스트리밍 및 세션/메시지 v2 API 계약 전환 | proposed |

@@ -54,8 +54,10 @@
 | [responsive-layout](./responsive-layout.md) | 반응형 워크스페이스 셸 및 대시보드 사양서 (Desktop/Tablet/Mobile 셸 전환, 바텀바, 그리드 리플로우) | implemented |
 | [pdf-tools](./pdf-tools.md) | PDF 조작 유틸리티 화면 및 인터랙션 사양서 (병합, 범위/전체 분할, 암호 해제) | implemented |
 | [dbml-tools](./dbml-tools.md) | DBML 스키마 변환기 및 인터랙티브 ERD 시각화 사양서 | implemented |
-| [markdown-docs](./markdown-docs.md) | 마크다운 문서 스튜디오 및 지식 저장소 사양서 (3대 화면, 리비전 이력, 전문 검색) | implemented |
+| [markdown-docs](./markdown-docs.md) | 마크다운 문서 스튜디오 및 지식 저장소 사양서 (3대 화면, v2 루트 API, 멱등·버전 충돌) | implemented |
 | [ai-workspace](./ai-workspace.md) | AI 워크스페이스 및 음성/텍스트 어시스턴트 사양서 (구 v1 J.A.R.V.I.S. 기반 — v2 개편으로 대체) | deprecated |
-| [authelia-sso-integration](./authelia-sso-integration.md) | Authelia ForwardAuth 기반 SSO 인증 게이트 및 세션 상태 관리 사양서 | implemented |
+| [ai-workspace-v2](./ai-workspace-v2.md) | AI 워크스페이스 v2 사양서 (HTTP SSE 7종 이벤트, 세션/커서 이력, requestId 중단, 노트 저장) | review |
+| [notifications](./notifications.md) | 알림함 사양서 (커서 페이지네이션, 일괄 읽음, Catch-up 감사 기록, 안전 경로 이동) | review |
+| [authelia-sso-integration](./authelia-sso-integration.md) | Authelia ForwardAuth 기반 SSO 인증 게이트 및 OWNER/GUEST 세션 격리 사양서 | implemented |
 | [system-version-check](./system-version-check.md) | 시스템 버전 확인 및 다중 서버 헬스체크 사양서 | implemented |
 | [version-endpoint](./version-endpoint.md) | 백엔드 시스템 버전 확인 엔드포인트 연동 사양서 | implemented |
