@@ -377,10 +377,10 @@ export const HomeSummarySection: React.FC = () => {
     guestHydrateRef.current = true;
     const capturedGen = sessionGenRef.current;
 
-    void fetchSpaceSample('management')
+    void fetchSpaceSample('home')
       .then((payload) => {
         if (sessionGenRef.current === capturedGen) {
-          sandbox.store.applyServerSample('management', payload);
+          sandbox.store.applyServerSample('home', payload);
         }
       })
       .catch(() => {
@@ -406,8 +406,15 @@ export const HomeSummarySection: React.FC = () => {
         return;
       }
       setOwnerSummary((prev) => ({
-        ...(prev ?? { updatedAt: partial.updatedAt }),
-        ...partial,
+        upcomingSchedules:
+          partial.upcomingSchedules ?? prev?.upcomingSchedules,
+        overdueSchedules: partial.overdueSchedules ?? prev?.overdueSchedules,
+        monthlyTotalKrw: partial.monthlyTotalKrw ?? prev?.monthlyTotalKrw,
+        unreadPriorityFeedCount:
+          partial.unreadPriorityFeedCount ?? prev?.unreadPriorityFeedCount,
+        recentDocuments: partial.recentDocuments ?? prev?.recentDocuments,
+        unreadNotifications:
+          partial.unreadNotifications ?? prev?.unreadNotifications,
         updatedAt: partial.updatedAt,
       }));
       if (partial.unreadNotifications?.status === 'SUCCESS') {

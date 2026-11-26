@@ -10,10 +10,10 @@ decision-makers: [Keunhyeok Lim, AI Assistant]
 
 기존 [ADR-0005](0005-websocket-realtime-voice-assistant.md)에서는 양방향 실시간 음성 비서를 위해 WebSocket(`/api/v1/ai/voice/ws`) 기반 스트리밍 전환을 제안하였다. 그러나 실제 백엔드 v2 서비스 및 OpenAPI 계약이 확정되면서 다음과 같은 사실과 요구사항이 명확해졌다.
 
-1. 백엔드 AI 서비스는 WebSocket 엔드포인트를 제공하지 않고, 단일 **HTTP `text/event-stream` (SSE)** 엔드포인트(`POST /api/v1/ai/chat`, `POST /api/v1/ai/voice`)로 통합되었다.
+1. 백엔드 AI 서비스는 WebSocket 엔드포인트를 제공하지 않고, 단일 **HTTP `text/event-stream` (SSE)** 엔드포인트(`POST /api/v1/ai/chat/stream`, `POST /api/v1/ai/voice/stream`)로 통합되었다.
 2. 클라이언트가 `requestId`(UUID)와 `sessionId | null`을 직접 전송하고, 서버가 세션 생성 및 `start` → (`transcript` / `token` / `audio`) → (`done` | `interrupt` | `error`) 7종 이벤트 계약으로 응답한다.
 3. 세션 생성 전용 `POST /api/v1/ai/sessions` 및 로컬 가짜 세션 폴백을 제거하고, `GET /api/v1/ai/sessions` 및 커서 기반 `GET /api/v1/ai/sessions/{sessionId}/messages`를 단일 진실 공급원으로 사용해야 한다.
-4. 중단 요청(`POST /api/v1/ai/interrupt`)은 세션 ID가 아닌 진행 중인 `{ requestId }` 기준으로 처리되며, 마크다운 노트 저장(`POST /api/v1/ai/messages/{messageId}/save-to-markdown`)은 `COMPLETED` 상태의 어시스턴트 메시지에 대해서만 `Idempotency-Key`와 함께 허용된다.
+4. 중단 요청(`POST /api/v1/ai/chat/interrupt`)은 세션 ID가 아닌 진행 중인 `{ requestId }` 기준으로 처리되며, 마크다운 노트 저장(`POST /api/v1/ai/messages/{messageId}/save-to-markdown`)은 `COMPLETED` 상태의 어시스턴트 메시지에 대해서만 `Idempotency-Key`와 함께 허용된다.
 5. 스트림이 종료 이벤트(`done` / `interrupt` / `error`) 없이 EOF로 끊길 때 자동 재추론하거나 정상 완료로 간주하면 중복 과금·중복 메시지 및 상태 오염이 발생하므로, 세션/메시지 재조회를 통한 상태 복구 규칙이 필요하다.
 
 ## 고려한 대안 (Considered Options)
@@ -29,13 +29,13 @@ decision-makers: [Keunhyeok Lim, AI Assistant]
 
 1. **레거시 WebSocket 모듈 제거**: `aiWebSocket.ts` 및 `aiWebSocket.spec.ts`를 삭제하고 [ADR-0005](0005-websocket-realtime-voice-assistant.md)의 상태를 `superseded by ADR-0006`으로 전환한다.
 2. **HTTP SSE 7종 이벤트 계약 준수**:
-   * 텍스트 질의(`POST /api/v1/ai/chat`)와 음성 질의(`POST /api/v1/ai/voice`, multipart `FormData`, 최대 20 MiB)는 공통 SSE 파서를 통해 `start`, `transcript`, `token`, `audio`, `done`, `interrupt`, `error` 7종 이벤트만 처리한다.
+   * 텍스트 질의(`POST /api/v1/ai/chat/stream`)와 음성 질의(`POST /api/v1/ai/voice/stream`, multipart `FormData`, 최대 20 MiB)는 공통 SSE 파서를 통해 `start`, `transcript`, `token`, `audio`, `done`, `interrupt`, `error` 7종 이벤트만 처리한다.
    * SSE가 종료 이벤트(`done` | `interrupt` | `error`) 없이 예기치 않게 종료(EOF)되면 `onDone`으로 간주하거나 자동 재시도하지 않고, `onUnexpectedEof`를 통해 세션 메시지 목록(`GET /api/v1/ai/sessions/{sessionId}/messages`) 또는 세션 목록(`GET /api/v1/ai/sessions`)을 재조회하여 서버 상태를 복구한다.
 3. **세션 및 메시지 단일 진실 공급원화**:
    * 초기 세션이 없거나 오류가 발생한 경우 임의의 가짜 로컬 세션(`session-*`)을 생성하지 않는다. OWNER 사용자는 `sessions: []`, `activeSessionId: ''` 초안(새 대화) 상태로 유지하며, 첫 `start` 이벤트에서 서버가 부여한 `sessionId`를 수신한다.
    * 메시지 목록은 커서 기반(`cursor`, `limit`) 페이지네이션으로 이전 대화를 점진적으로 불러온다.
 4. **중단 및 노트 저장 계약 정합화**:
-   * 중단은 활성 `requestId`를 대상으로 `POST /api/v1/ai/interrupt`를 호출하며, 서버가 이미 `COMPLETED`를 반환한 경쟁 상태에서는 로컬 상태를 강제로 `INTERRUPTED`로 덮어쓰지 않는다.
+   * 중단은 활성 `requestId`를 대상으로 `POST /api/v1/ai/chat/interrupt`를 호출하며, 서버가 이미 `COMPLETED`를 반환한 경쟁 상태에서는 로컬 상태를 강제로 `INTERRUPTED`로 덮어쓰지 않는다.
    * `save-to-markdown`은 `streamStatus === 'COMPLETED'`인 어시스턴트 메시지에만 노출·허용하며, 재시도 시 동일 `Idempotency-Key`를 유지하여 멱등성을 보장한다.
 5. **로컬 PTT 캡처 유지**: 브라우저 마이크 녹음(`MediaRecorder`, `audio/webm`)과 보조 Web Speech API 인식은 `useMediaRecorderPtt`에서 그대로 유지하여 HTTP multipart 음성 업로드의 입력 소스로 사용한다.
 

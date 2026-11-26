@@ -201,6 +201,9 @@ export const FeedsPage: React.FC = () => {
 
     setIsLoadingList(true);
     setListError(null);
+    setSnapshotAt(null);
+    setNextCursor(null);
+    setHasMore(false);
 
     try {
       const result = await listFeedItems(
@@ -578,13 +581,12 @@ export const FeedsPage: React.FC = () => {
       return;
     }
 
-    if (!isOwner || isMarkingAll) {
+    if (!isOwner || isMarkingAll || !snapshotAt) {
       return;
     }
 
-    const effectiveSnapshot = snapshotAt ?? new Date().toISOString();
     const payload: FeedReadAllInput = {
-      snapshotAt: effectiveSnapshot,
+      snapshotAt,
       ...(sourceFilterId ? { sourceId: sourceFilterId } : {}),
       ...(buildClassificationParam(viewFilter)
         ? { classification: buildClassificationParam(viewFilter) }
@@ -824,7 +826,7 @@ export const FeedsPage: React.FC = () => {
             disabled={
               isMarkingAll ||
               unreadDisplayedCount === 0 ||
-              (isOwner && !isOnline)
+              (isOwner && (!isOnline || isLoadingList || !snapshotAt))
             }
             onClick={() => void handleMarkAllRead()}
           >

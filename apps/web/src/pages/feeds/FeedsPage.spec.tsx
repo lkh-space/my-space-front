@@ -245,10 +245,10 @@ describe('SCR-020 피드 리더 (FeedsPage)', () => {
       'https://blog.example.com/spa-blocked',
     );
 
-    // 모두 읽음 클릭 -> 동일한 snapshotAt 전송 확인
+    // 모두 읽음 클릭 -> 동일한 snapshotAt 전송 및 cursor/limit/isRead 미포함 검증
     fireEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
     await waitFor(() => {
-      expect(readAllBody).toMatchObject({
+      expect(readAllBody).toEqual({
         snapshotAt: '2026-11-22T09:30:00.000Z',
       });
     });

@@ -332,16 +332,35 @@ async function consumeAiSseStream(
   }
 }
 
+async function assertSseResponse(
+  response: Response,
+  requestPath: string,
+): Promise<void> {
+  if (!response.ok) {
+    throw await createAiHttpError(response, requestPath);
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('text/event-stream')) {
+    throw new ApiError({
+      status: response.status,
+      code: 'ERR_SSE_INVALID_CONTENT_TYPE',
+      message: 'AI 스트림 응답 형식이 올바르지 않습니다.',
+      path: requestPath,
+    });
+  }
+}
+
 /**
  * 텍스트 질의를 전송하고 SSE 7종 이벤트로 응답을 수신한다.
- * (POST /api/v1/ai/chat)
+ * (POST /api/v1/ai/chat/stream)
  */
 export async function streamAiChat(
   params: TextChatStreamParams,
 ): Promise<void> {
-  const response = await fetch(`${AI_BASE_PATH}/chat`, {
+  const requestPath = `${AI_BASE_PATH}/chat/stream`;
+  const response = await fetch(requestPath, {
     method: 'POST',
-    credentials: 'include',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
@@ -355,16 +374,13 @@ export async function streamAiChat(
     signal: params.signal,
   });
 
-  if (!response.ok) {
-    throw await createAiHttpError(response, `${AI_BASE_PATH}/chat`);
-  }
-
+  await assertSseResponse(response, requestPath);
   await consumeAiSseStream(response, params.handlers, params.signal);
 }
 
 /**
  * 음성 오디오를 업로드하고 STT + SSE 7종 이벤트로 응답을 수신한다.
- * (POST /api/v1/ai/voice, multipart/form-data)
+ * (POST /api/v1/ai/voice/stream, multipart/form-data)
  */
 export async function streamAiVoice(
   params: VoiceChatStreamParams,
@@ -385,9 +401,10 @@ export async function streamAiVoice(
   formData.append('audio', params.audioBlob, 'voice-input.webm');
   formData.append('useRag', String(params.useRag ?? true));
 
-  const response = await fetch(`${AI_BASE_PATH}/voice`, {
+  const requestPath = `${AI_BASE_PATH}/voice/stream`;
+  const response = await fetch(requestPath, {
     method: 'POST',
-    credentials: 'include',
+    credentials: 'same-origin',
     headers: {
       Accept: 'text/event-stream',
     },
@@ -395,21 +412,18 @@ export async function streamAiVoice(
     signal: params.signal,
   });
 
-  if (!response.ok) {
-    throw await createAiHttpError(response, `${AI_BASE_PATH}/voice`);
-  }
-
+  await assertSseResponse(response, requestPath);
   await consumeAiSseStream(response, params.handlers, params.signal);
 }
 
 /**
  * 진행 중인 AI 요청의 생성 및 TTS 스트림을 중단한다.
- * (POST /api/v1/ai/interrupt)
+ * (POST /api/v1/ai/chat/interrupt)
  */
 export async function interruptAiRequest(
   requestId: string,
 ): Promise<InterruptResultDto> {
-  return postJson<InterruptResultDto>(`${AI_BASE_PATH}/interrupt`, {
+  return postJson<InterruptResultDto>(`${AI_BASE_PATH}/chat/interrupt`, {
     requestId,
   });
 }
@@ -439,12 +453,12 @@ export async function saveAiMessageToMarkdown(
 
 /**
  * 내 마크다운 문서 벡터 RAG 시맨틱 검색을 수행한다.
- * (POST /api/v1/ai/rag/search)
+ * (POST /api/v1/ai/search)
  */
 export async function searchAiDocuments(
   query: string,
 ): Promise<AiSearchResponseDto> {
-  return postJson<AiSearchResponseDto>(`${AI_BASE_PATH}/rag/search`, {
+  return postJson<AiSearchResponseDto>(`${AI_BASE_PATH}/search`, {
     query,
   });
 }

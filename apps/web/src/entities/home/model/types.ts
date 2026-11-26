@@ -130,50 +130,78 @@ export function normalizeHomeSummaryResponse(
 ): HomeSummaryResponse {
   const obj = asRecord(raw) ?? {};
 
-  return {
-    upcomingSchedules: normalizeSection(obj.upcomingSchedules, (data) =>
-      Array.isArray(data)
-        ? data
-            .map(normalizeScheduleItem)
-            .filter((item): item is ScheduleItem => item !== null)
-        : [],
-    ),
-    overdueSchedules: normalizeSection(obj.overdueSchedules, (data) =>
-      Array.isArray(data)
-        ? data
-            .map(normalizeScheduleItem)
-            .filter((item): item is ScheduleItem => item !== null)
-        : [],
-    ),
-    monthlyTotalKrw: normalizeSection(obj.monthlyTotalKrw, (data) =>
-      typeof data === 'number' && Number.isFinite(data)
-        ? Math.max(0, Math.round(data))
-        : 0,
-    ),
-    unreadPriorityFeedCount: normalizeSection(
-      obj.unreadPriorityFeedCount,
-      (data) =>
-        typeof data === 'number' && Number.isFinite(data)
-          ? Math.max(0, Math.floor(data))
-          : 0,
-    ),
-    recentDocuments: normalizeSection(obj.recentDocuments, (data) =>
-      Array.isArray(data)
-        ? data
-            .map(normalizeDocumentSummary)
-            .filter((item): item is HomeDocumentSummary => item !== null)
-        : [],
-    ),
-    unreadNotifications: normalizeSection(obj.unreadNotifications, (data) =>
-      Array.isArray(data)
-        ? data
-            .map(normalizeNotification)
-            .filter((item): item is NotificationItem => item !== null)
-        : [],
-    ),
+  const result: HomeSummaryResponse = {
     updatedAt:
       typeof obj.updatedAt === 'string' && obj.updatedAt
         ? obj.updatedAt
         : new Date().toISOString(),
   };
+
+  const upcomingSchedules = normalizeSection(obj.upcomingSchedules, (data) =>
+    Array.isArray(data)
+      ? data
+          .map(normalizeScheduleItem)
+          .filter((item): item is ScheduleItem => item !== null)
+      : [],
+  );
+  if (upcomingSchedules !== undefined) {
+    result.upcomingSchedules = upcomingSchedules;
+  }
+
+  const overdueSchedules = normalizeSection(obj.overdueSchedules, (data) =>
+    Array.isArray(data)
+      ? data
+          .map(normalizeScheduleItem)
+          .filter((item): item is ScheduleItem => item !== null)
+      : [],
+  );
+  if (overdueSchedules !== undefined) {
+    result.overdueSchedules = overdueSchedules;
+  }
+
+  const monthlyTotalKrw = normalizeSection(obj.monthlyTotalKrw, (data) =>
+    typeof data === 'number' && Number.isFinite(data)
+      ? Math.max(0, Math.round(data))
+      : 0,
+  );
+  if (monthlyTotalKrw !== undefined) {
+    result.monthlyTotalKrw = monthlyTotalKrw;
+  }
+
+  const unreadPriorityFeedCount = normalizeSection(
+    obj.unreadPriorityFeedCount,
+    (data) =>
+      typeof data === 'number' && Number.isFinite(data)
+        ? Math.max(0, Math.floor(data))
+        : 0,
+  );
+  if (unreadPriorityFeedCount !== undefined) {
+    result.unreadPriorityFeedCount = unreadPriorityFeedCount;
+  }
+
+  const recentDocuments = normalizeSection(obj.recentDocuments, (data) =>
+    Array.isArray(data)
+      ? data
+          .map(normalizeDocumentSummary)
+          .filter((item): item is HomeDocumentSummary => item !== null)
+      : [],
+  );
+  if (recentDocuments !== undefined) {
+    result.recentDocuments = recentDocuments;
+  }
+
+  const unreadNotifications = normalizeSection(
+    obj.unreadNotifications,
+    (data) =>
+      Array.isArray(data)
+        ? data
+            .map(normalizeNotification)
+            .filter((item): item is NotificationItem => item !== null)
+        : [],
+  );
+  if (unreadNotifications !== undefined) {
+    result.unreadNotifications = unreadNotifications;
+  }
+
+  return result;
 }

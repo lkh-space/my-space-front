@@ -32,6 +32,8 @@ export interface ScheduleFormModalProps {
   isSubmitting: boolean;
   submitError: string | null;
   isVersionConflict: boolean;
+  conflictLatestItem?: ScheduleItem | null;
+  onApplyLatestVersion?: (latest: ScheduleItem) => void;
   onSyncLatest?: () => void;
   onClose: () => void;
   onCreate: (payload: ScheduleWrite) => Promise<void>;
@@ -63,6 +65,8 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   isSubmitting,
   submitError,
   isVersionConflict,
+  conflictLatestItem = null,
+  onApplyLatestVersion,
   onSyncLatest,
   onClose,
   onCreate,
@@ -199,9 +203,11 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   const isExpirationBaseLocked =
     mode === 'edit' && scheduleType === 'EXPIRATION';
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-
+  const validateAndBuildInputs = (): {
+    trimmedTitle: string;
+    trimmedCategory: string;
+    daysValues: number[];
+  } | null => {
     const trimmedTitle = title.trim();
     const trimmedCategory = category.trim();
     const daysParsed = parseDaysBeforeInput(daysBeforeText);
@@ -252,15 +258,54 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
     }
 
     if (hasError) {
+      return null;
+    }
+    return { trimmedTitle, trimmedCategory, daysValues: daysParsed.values };
+  };
+
+  const buildEditPatch = (
+    expectedVersion: number,
+    validated: {
+      trimmedTitle: string;
+      trimmedCategory: string;
+      daysValues: number[];
+    },
+  ): SchedulePatch => {
+    const patch: SchedulePatch = {
+      expectedVersion,
+      title: validated.trimmedTitle,
+      category: validated.trimmedCategory,
+      daysBefore: validated.daysValues,
+      isActive,
+    };
+
+    if (scheduleType === 'RECURRING_PAYMENT') {
+      patch.amountKrw = parsedAmount;
+      patch.cycleUnit = cycleUnit;
+      patch.cycleInterval = parsedInterval;
+      patch.baseDate = baseDate;
+    } else if (scheduleType === 'SINGLE_DATE') {
+      patch.baseDate = baseDate;
+      patch.annualRepeat = annualRepeat;
+    }
+
+    return patch;
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    const validated = validateAndBuildInputs();
+    if (!validated) {
       return;
     }
 
     if (mode === 'create') {
       const common = {
-        title: trimmedTitle,
-        category: trimmedCategory,
+        title: validated.trimmedTitle,
+        category: validated.trimmedCategory,
         baseDate,
-        daysBefore: daysParsed.values,
+        daysBefore: validated.daysValues,
         isActive,
       };
 
@@ -288,26 +333,22 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
     }
 
     if (editingItem) {
-      const patch: SchedulePatch = {
-        expectedVersion: editingItem.version,
-        title: trimmedTitle,
-        category: trimmedCategory,
-        daysBefore: daysParsed.values,
-        isActive,
-      };
-
-      if (scheduleType === 'RECURRING_PAYMENT') {
-        patch.amountKrw = parsedAmount;
-        patch.cycleUnit = cycleUnit;
-        patch.cycleInterval = parsedInterval;
-        patch.baseDate = baseDate;
-      } else if (scheduleType === 'SINGLE_DATE') {
-        patch.baseDate = baseDate;
-        patch.annualRepeat = annualRepeat;
-      }
-
-      await onUpdate(editingItem.id, patch);
+      await onUpdate(
+        editingItem.id,
+        buildEditPatch(editingItem.version, validated),
+      );
     }
+  };
+
+  const handleRetryWithLatestVersion = async (latestVersion: number) => {
+    if (!editingItem) {
+      return;
+    }
+    const validated = validateAndBuildInputs();
+    if (!validated) {
+      return;
+    }
+    await onUpdate(editingItem.id, buildEditPatch(latestVersion, validated));
   };
 
   return (
@@ -555,18 +596,53 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             variant="danger"
             title={isVersionConflict ? '동시 수정 충돌 (버전 불일치)' : '저장 실패'}
             action={
-              isVersionConflict && onSyncLatest ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={onSyncLatest}
-                >
-                  최신 목록 다시 불러오기
-                </Button>
+              isVersionConflict ? (
+                conflictLatestItem ? (
+                  <div className="schedule-modal-footer-actions">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={() =>
+                        void handleRetryWithLatestVersion(
+                          conflictLatestItem.version,
+                        )
+                      }
+                    >
+                      {`내 편집값으로 최신 버전(v${conflictLatestItem.version})에 재저장`}
+                    </Button>
+                    {onApplyLatestVersion && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => onApplyLatestVersion(conflictLatestItem)}
+                      >
+                        서버 최신값 불러오기
+                      </Button>
+                    )}
+                  </div>
+                ) : onSyncLatest ? (
+                  <Button variant="secondary" size="sm" onClick={onSyncLatest}>
+                    최신 목록 다시 불러오기
+                  </Button>
+                ) : undefined
               ) : undefined
             }
           >
-            {submitError}
+            <div>{submitError}</div>
+            {isVersionConflict && conflictLatestItem && (
+              <div style={{ marginTop: 6 }}>
+                <strong>
+                  서버 최신 상태 (v{conflictLatestItem.version}):
+                </strong>{' '}
+                제목 &quot;{conflictLatestItem.definition.title}&quot; · 기준일{' '}
+                {conflictLatestItem.definition.baseDate}
+                {conflictLatestItem.definition.scheduleType ===
+                  'RECURRING_PAYMENT' &&
+                  ` · ${formatKrw(conflictLatestItem.definition.amountKrw)}`}
+              </div>
+            )}
           </InlineCallout>
         )}
       </form>

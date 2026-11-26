@@ -126,7 +126,8 @@ describe('aiClient v2 API', () => {
     });
 
     const [, init] = fetchMock.mock.calls[0];
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/chat');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/chat/stream');
+    expect(init?.credentials).toBe('same-origin');
     expect(JSON.parse(String(init?.body))).toEqual({
       requestId: 'req-1',
       sessionId: null,
@@ -209,6 +210,8 @@ describe('aiClient v2 API', () => {
     });
 
     const [, init] = fetchMock.mock.calls[0];
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/voice/stream');
+    expect(init?.credentials).toBe('same-origin');
     const body = init?.body as FormData;
     expect(body.get('requestId')).toBe('req-4');
     expect(body.has('sessionId')).toBe(false);
@@ -292,7 +295,7 @@ describe('aiClient v2 API', () => {
 
     const interruptRes = await interruptAiRequest('req-1');
     expect(interruptRes.status).toBe('INTERRUPTED');
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/interrupt');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/ai/chat/interrupt');
 
     const saveRes = await saveAiMessageToMarkdown(
       'msg-1',
@@ -309,6 +312,27 @@ describe('aiClient v2 API', () => {
 
     const ragRes = await searchAiDocuments('검색어');
     expect(ragRes.items).toHaveLength(1);
-    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/ai/rag/search');
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/v1/ai/search');
+  });
+
+  it('HTTP 200 응답의 Content-Type이 text/event-stream이 아니면 SSE로 파싱하지 않고 오류를 반환한다', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      streamAiChat({
+        requestId: 'req-bad-ct',
+        sessionId: null,
+        text: 'hello',
+        handlers: {},
+      }),
+    ).rejects.toMatchObject({
+      code: 'ERR_SSE_INVALID_CONTENT_TYPE',
+      path: '/api/v1/ai/chat/stream',
+    });
   });
 });

@@ -155,9 +155,12 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
     expect(screen.getByText('SSL 인증서 만료')).toBeTruthy();
     expect(screen.getByText('관심 피드 수 조회 실패')).toBeTruthy();
 
-    // 해당 카드만 부분 재조회
+    // 해당 카드만 부분 재조회 후 기존 정상 카드도 계속 유지됨을 검증
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(await screen.findByText('4건')).toBeTruthy();
+    expect(screen.getByText('홈랩 네트워크 토폴로지')).toBeTruthy();
+    expect(screen.getByText('29,900원')).toBeTruthy();
+    expect(screen.getByText('SSL 인증서 만료')).toBeTruthy();
     expect(partialRetryCalls).toHaveLength(1);
   });
 
@@ -182,7 +185,7 @@ describe('SCR-001 홈 대시보드 실데이터 브리핑 위젯 (DashboardPage)
     guestSandboxStore.setGuestMode(true);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/samples/management')) {
+      if (url.startsWith('/api/v1/samples/home')) {
         return makeJsonResponse({ status: 404 }, 404);
       }
       throw new Error(`예상치 못한 개인 홈 API 호출: ${url}`);

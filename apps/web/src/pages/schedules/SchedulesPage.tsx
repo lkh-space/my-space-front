@@ -302,11 +302,15 @@ export const SchedulesPage: React.FC = () => {
   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
   const [formSubmitError, setFormSubmitError] = useState<string | null>(null);
   const [formVersionConflict, setFormVersionConflict] = useState(false);
+  const [formConflictLatestItem, setFormConflictLatestItem] =
+    useState<ScheduleItem | null>(null);
 
   const [renewalItem, setRenewalItem] = useState<ScheduleItem | null>(null);
   const [isRenewSubmitting, setIsRenewSubmitting] = useState(false);
   const [renewSubmitError, setRenewSubmitError] = useState<string | null>(null);
   const [renewVersionConflict, setRenewVersionConflict] = useState(false);
+  const [renewConflictLatestItem, setRenewConflictLatestItem] =
+    useState<ScheduleItem | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<ScheduleItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -576,6 +580,7 @@ export const SchedulesPage: React.FC = () => {
   const openCreateModal = () => {
     setFormSubmitError(null);
     setFormVersionConflict(false);
+    setFormConflictLatestItem(null);
     setFormModalState({
       isOpen: true,
       mode: 'create',
@@ -587,6 +592,7 @@ export const SchedulesPage: React.FC = () => {
   const openEditModal = (item: ScheduleItem) => {
     setFormSubmitError(null);
     setFormVersionConflict(false);
+    setFormConflictLatestItem(null);
     setFormModalState({
       isOpen: true,
       mode: 'edit',
@@ -596,6 +602,9 @@ export const SchedulesPage: React.FC = () => {
   };
 
   const closeFormModal = () => {
+    setFormVersionConflict(false);
+    setFormConflictLatestItem(null);
+    setFormSubmitError(null);
     setFormModalState((prev) => ({ ...prev, isOpen: false, editingItem: null }));
     clearModalParamsIfPresent();
   };
@@ -690,6 +699,7 @@ export const SchedulesPage: React.FC = () => {
     setIsFormSubmitting(true);
     setFormSubmitError(null);
     setFormVersionConflict(false);
+    setFormConflictLatestItem(null);
 
     try {
       const updated = await updateScheduleItem(id, patch);
@@ -712,10 +722,31 @@ export const SchedulesPage: React.FC = () => {
       if (sessionGenRef.current !== capturedGen) {
         return;
       }
-      setFormVersionConflict(isVersionConflictError(err));
+      const conflict = isVersionConflictError(err);
+      setFormVersionConflict(conflict);
       setFormSubmitError(
         err instanceof Error ? err.message : '일정 수정에 실패했습니다.',
       );
+      if (conflict) {
+        try {
+          const targetScheduleType =
+            editingItem?.definition.scheduleType ?? tabToScheduleType(activeTab);
+          const latestList = await listScheduleItems({
+            page,
+            limit: PAGE_LIMIT,
+            scheduleType: targetScheduleType,
+          });
+          if (sessionGenRef.current === capturedGen) {
+            setOwnerItems(latestList.items);
+            setOwnerMeta(latestList.meta);
+            setFormConflictLatestItem(
+              latestList.items.find((entry) => entry.id === id) ?? null,
+            );
+          }
+        } catch {
+          // 목록 재조회 실패 시 기존 충돌 안내 유지
+        }
+      }
     } finally {
       if (sessionGenRef.current === capturedGen) {
         setIsFormSubmitting(false);
@@ -808,6 +839,7 @@ export const SchedulesPage: React.FC = () => {
     setIsRenewSubmitting(true);
     setRenewSubmitError(null);
     setRenewVersionConflict(false);
+    setRenewConflictLatestItem(null);
 
     try {
       const renewed = await confirmScheduleRenewal(item.id, {
@@ -819,6 +851,7 @@ export const SchedulesPage: React.FC = () => {
       }
 
       setRenewalItem(null);
+      setRenewConflictLatestItem(null);
       setOwnerItems((prev) =>
         prev.map((entry) => (entry.id === item.id ? renewed : entry)),
       );
@@ -830,10 +863,29 @@ export const SchedulesPage: React.FC = () => {
       if (sessionGenRef.current !== capturedGen) {
         return;
       }
-      setRenewVersionConflict(isVersionConflictError(err));
+      const conflict = isVersionConflictError(err);
+      setRenewVersionConflict(conflict);
       setRenewSubmitError(
         err instanceof Error ? err.message : '만료일 갱신에 실패했습니다.',
       );
+      if (conflict) {
+        try {
+          const latestList = await listScheduleItems({
+            page,
+            limit: PAGE_LIMIT,
+            scheduleType: 'EXPIRATION',
+          });
+          if (sessionGenRef.current === capturedGen) {
+            setOwnerItems(latestList.items);
+            setOwnerMeta(latestList.meta);
+            setRenewConflictLatestItem(
+              latestList.items.find((entry) => entry.id === item.id) ?? null,
+            );
+          }
+        } catch {
+          // 목록 재조회 실패 시 기존 충돌 안내 유지
+        }
+      }
     } finally {
       if (sessionGenRef.current === capturedGen) {
         setIsRenewSubmitting(false);
@@ -1244,6 +1296,7 @@ export const SchedulesPage: React.FC = () => {
                         onClick={() => {
                           setRenewSubmitError(null);
                           setRenewVersionConflict(false);
+                          setRenewConflictLatestItem(null);
                           setRenewalItem(item);
                         }}
                       >
@@ -1312,6 +1365,16 @@ export const SchedulesPage: React.FC = () => {
         isSubmitting={isFormSubmitting}
         submitError={formSubmitError}
         isVersionConflict={formVersionConflict}
+        conflictLatestItem={formConflictLatestItem}
+        onApplyLatestVersion={(latest) => {
+          setFormModalState((prev) => ({
+            ...prev,
+            editingItem: latest,
+          }));
+          setFormConflictLatestItem(null);
+          setFormVersionConflict(false);
+          setFormSubmitError(null);
+        }}
         onSyncLatest={() => {
           closeFormModal();
           void loadOwnerList(activeTab, page);
@@ -1329,11 +1392,24 @@ export const SchedulesPage: React.FC = () => {
         isSubmitting={isRenewSubmitting}
         submitError={renewSubmitError}
         isVersionConflict={renewVersionConflict}
+        conflictLatestItem={renewConflictLatestItem}
+        onSyncLatestItem={(latest) => {
+          setRenewalItem(latest);
+          setRenewConflictLatestItem(null);
+          setRenewVersionConflict(false);
+          setRenewSubmitError(null);
+        }}
         onSyncLatest={() => {
           setRenewalItem(null);
+          setRenewConflictLatestItem(null);
           void loadOwnerList(activeTab, page);
         }}
-        onClose={() => setRenewalItem(null)}
+        onClose={() => {
+          setRenewalItem(null);
+          setRenewConflictLatestItem(null);
+          setRenewVersionConflict(false);
+          setRenewSubmitError(null);
+        }}
         onConfirm={handleConfirmRenewal}
       />
 

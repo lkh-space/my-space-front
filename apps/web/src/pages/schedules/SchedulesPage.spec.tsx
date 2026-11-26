@@ -389,4 +389,127 @@ describe('SCR-030 일정·구독 관리 (SchedulesPage)', () => {
       await screen.findByText('체험 데이터가 임시 반영되었습니다. (서버 미저장)'),
     ).toBeTruthy();
   });
+
+  it('409 버전 충돌 시 목록을 자동 재조회해 서버 최신 상태를 비교 표시하고 사용자 편집값을 보존한 채 재저장할 수 있다', async () => {
+    let serverVersion = 1;
+    let serverTitle = '서버 원래 구독';
+    const patchPayloads: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.startsWith('/api/v1/management/summary')) {
+        return makeJsonResponse({ monthlyTotalKrw: 15000 });
+      }
+
+      if (url === '/api/v1/schedule-items/sub-conflict' && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+          string,
+          unknown
+        >;
+        patchPayloads.push(body);
+
+        if (body.expectedVersion !== 2) {
+          serverVersion = 2;
+          serverTitle = '다른 탭에서 먼저 수정된 구독';
+          return makeJsonResponse(
+            {
+              status: 409,
+              code: 'ERR_SCHEDULE_VERSION_CONFLICT',
+              detail: '버전이 충돌했습니다.',
+            },
+            409,
+          );
+        }
+
+        serverVersion = 3;
+        serverTitle = String(body.title ?? serverTitle);
+        return makeJsonResponse({
+          id: 'sub-conflict',
+          definition: {
+            scheduleType: 'RECURRING_PAYMENT',
+            title: serverTitle,
+            category: '클라우드/인프라',
+            baseDate: '2026-11-05',
+            daysBefore: [3],
+            isActive: true,
+            amountKrw: 15000,
+            cycleUnit: 'MONTH',
+            cycleInterval: 1,
+          },
+          targetDate: '2026-12-05',
+          daysDifference: 9,
+          status: 'ACTIVE',
+          version: serverVersion,
+        });
+      }
+
+      if (url.startsWith('/api/v1/schedule-items')) {
+        return makeJsonResponse({
+          items: [
+            {
+              id: 'sub-conflict',
+              definition: {
+                scheduleType: 'RECURRING_PAYMENT',
+                title: serverTitle,
+                category: '클라우드/인프라',
+                baseDate: '2026-11-05',
+                daysBefore: [3],
+                isActive: true,
+                amountKrw: 15000,
+                cycleUnit: 'MONTH',
+                cycleInterval: 1,
+              },
+              targetDate: '2026-12-05',
+              daysDifference: 9,
+              status: 'ACTIVE',
+              version: serverVersion,
+            },
+          ],
+          meta: { currentPage: 1, limit: 20, totalCount: 1, totalPages: 1 },
+        });
+      }
+
+      return makeJsonResponse({});
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderSchedulesPage(ownerUser);
+
+    expect(await screen.findByText('서버 원래 구독')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '수정' }));
+    const editDialog = await screen.findByRole('dialog');
+
+    const titleInput = within(editDialog).getByLabelText(
+      '제목',
+    ) as HTMLInputElement;
+    fireEvent.change(titleInput, {
+      target: { value: '내가 작성 중인 구독 제목' },
+    });
+
+    fireEvent.click(
+      within(editDialog).getByRole('button', { name: '변경사항 저장' }),
+    );
+
+    expect(
+      await within(editDialog).findByText(/다른 탭에서 먼저 수정된 구독/),
+    ).toBeTruthy();
+    expect(titleInput.value).toBe('내가 작성 중인 구독 제목');
+
+    fireEvent.click(
+      within(editDialog).getByRole('button', {
+        name: '내 편집값으로 최신 버전(v2)에 재저장',
+      }),
+    );
+
+    expect(
+      await screen.findByText('내가 작성 중인 구독 제목'),
+    ).toBeTruthy();
+    expect(patchPayloads).toHaveLength(2);
+    expect(patchPayloads[0]?.expectedVersion).toBe(1);
+    expect(patchPayloads[1]?.expectedVersion).toBe(2);
+    expect(patchPayloads[1]?.title).toBe('내가 작성 중인 구독 제목');
+  });
 });

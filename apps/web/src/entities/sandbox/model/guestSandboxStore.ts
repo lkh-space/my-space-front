@@ -505,6 +505,47 @@ export function createGuestSandboxStore(initialIsGuest = false): GuestSandboxSto
         return;
       }
 
+      if (space === 'home') {
+        const unwrapHomeData = (field: unknown): unknown => {
+          const rec = asRecord(field);
+          if (rec && rec.status === 'SUCCESS') {
+            return rec.data;
+          }
+          return field;
+        };
+
+        const rawDocs =
+          unwrapHomeData(data.recentDocuments) ?? unwrapHomeData(data.documents);
+        const notes = mapServerNotes(rawDocs);
+
+        const rawUpcoming = unwrapHomeData(data.upcomingSchedules);
+        const rawOverdue = unwrapHomeData(data.overdueSchedules);
+        const mergedScheduleRaw =
+          Array.isArray(rawUpcoming) || Array.isArray(rawOverdue)
+            ? [
+                ...(Array.isArray(rawUpcoming) ? rawUpcoming : []),
+                ...(Array.isArray(rawOverdue) ? rawOverdue : []),
+              ]
+            : unwrapHomeData(data.items);
+        const schedules = mapServerSchedules(mergedScheduleRaw);
+
+        const rawNotis =
+          unwrapHomeData(data.unreadNotifications) ??
+          unwrapHomeData(data.notifications);
+        const notifications = mapServerNotifications(rawNotis);
+
+        commit({
+          ...snapshot,
+          sampleVersion,
+          isHydratedFromServer: true,
+          notes: notes.length > 0 ? notes : snapshot.notes,
+          schedules: schedules.length > 0 ? schedules : snapshot.schedules,
+          notifications:
+            notifications.length > 0 ? notifications : snapshot.notifications,
+        });
+        return;
+      }
+
       commit({
         ...snapshot,
         sampleVersion,

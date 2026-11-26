@@ -625,6 +625,19 @@ export function useAiStream(options: UseAiStreamOptions = {}) {
               : event.detail,
           );
           setEngineState('IDLE');
+
+          const errorSessionId = activeStreamSessionIdRef.current;
+          if (errorSessionId) {
+            void fetchAiSessionMessages(errorSessionId, null, 30)
+              .then((res) => {
+                if (isMountedRef.current && !controller.signal.aborted) {
+                  setMessages(res.items.map(toSpokenTranscriptMessage));
+                  setNextCursor(res.meta.nextCursor);
+                  setHasMoreMessages(res.meta.hasMore);
+                }
+              })
+              .catch(() => undefined);
+          }
         },
         onUnexpectedEof: () => {
           if (controller.signal.aborted || !isMountedRef.current) {

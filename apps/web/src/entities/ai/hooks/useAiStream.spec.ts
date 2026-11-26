@@ -263,4 +263,72 @@ describe('useAiStream v2 SSE 훅', () => {
     expect(chatSpy).toHaveBeenCalledTimes(1);
     expect(result.current.streamNotice).toContain('대화 이력을 복구했습니다');
   });
+
+  it('SSE error 이벤트 수신 시 traceId 안내와 함께 해당 세션 메시지를 서버에서 다시 조회한다', async () => {
+    vi.spyOn(aiClient, 'fetchAiSessions').mockResolvedValueOnce({
+      items: [
+        {
+          id: 'sess-err',
+          title: '오류 복구 세션',
+          mode: 'CHAT',
+          updatedAt: '2026-11-26T10:00:00Z',
+        },
+      ],
+      meta: { currentPage: 1, limit: 20, totalCount: 1, totalPages: 1 },
+    });
+
+    const fetchMsgSpy = vi
+      .spyOn(aiClient, 'fetchAiSessionMessages')
+      .mockResolvedValueOnce({
+        items: [],
+        meta: { nextCursor: null, hasMore: false },
+      })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 'msg-err-server',
+            requestId: 'req-err-1',
+            role: 'ASSISTANT',
+            content: '서버 기록 오류 응답',
+            streamStatus: 'FAILED',
+            createdAt: '2026-11-26T10:07:00Z',
+          },
+        ],
+        meta: { nextCursor: null, hasMore: false },
+      });
+
+    vi.spyOn(aiClient, 'streamAiChat').mockImplementationOnce(
+      async ({ handlers, requestId }) => {
+        handlers.onStart?.({
+          requestId,
+          sessionId: 'sess-err',
+          messageId: 'msg-err-server',
+        });
+        handlers.onError?.({
+          code: 'ERR_AI_UPSTREAM',
+          detail: '모델 응답 시간 초과',
+          requestId,
+          traceId: 'trace-sse-99',
+        });
+      },
+    );
+
+    const { result } = renderHook(() => useAiStream({ isGuest: false }));
+
+    await waitFor(() => {
+      expect(result.current.activeSessionId).toBe('sess-err');
+    });
+
+    await act(async () => {
+      await result.current.sendFollowUpText('오류 테스트');
+    });
+
+    await waitFor(() => {
+      expect(fetchMsgSpy).toHaveBeenCalledTimes(2);
+      expect(result.current.messages[0]?.streamStatus).toBe('FAILED');
+      expect(result.current.messages[0]?.content).toBe('서버 기록 오류 응답');
+    });
+    expect(result.current.streamNotice).toContain('모델 응답 시간 초과');
+    expect(result.current.streamNotice).toContain('trace-sse-99');
+  });
 });

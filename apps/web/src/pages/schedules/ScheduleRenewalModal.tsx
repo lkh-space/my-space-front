@@ -17,6 +17,8 @@ export interface ScheduleRenewalModalProps {
   isSubmitting: boolean;
   submitError: string | null;
   isVersionConflict: boolean;
+  conflictLatestItem?: ScheduleItem | null;
+  onSyncLatestItem?: (latest: ScheduleItem) => void;
   onSyncLatest?: () => void;
   onClose: () => void;
   onConfirm: (item: ScheduleItem, newDate: string) => Promise<void>;
@@ -28,6 +30,8 @@ export const ScheduleRenewalModal: React.FC<ScheduleRenewalModalProps> = ({
   isSubmitting,
   submitError,
   isVersionConflict,
+  conflictLatestItem = null,
+  onSyncLatestItem,
   onSyncLatest,
   onClose,
   onConfirm,
@@ -164,14 +168,56 @@ export const ScheduleRenewalModal: React.FC<ScheduleRenewalModalProps> = ({
             variant="danger"
             title={isVersionConflict ? '동시 수정 충돌 (버전 불일치)' : '갱신 실패'}
             action={
-              isVersionConflict && onSyncLatest ? (
-                <Button variant="secondary" size="sm" onClick={onSyncLatest}>
-                  최신 목록 다시 불러오기
-                </Button>
+              isVersionConflict ? (
+                conflictLatestItem ? (
+                  <div className="schedule-modal-footer-actions">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        const err = validateRenewalDate(
+                          conflictLatestItem.definition.baseDate,
+                          newDate,
+                        );
+                        if (err) {
+                          setValidationError(err);
+                          return;
+                        }
+                        setValidationError(null);
+                        void onConfirm(conflictLatestItem, newDate);
+                      }}
+                    >
+                      {`입력한 날짜로 최신 버전(v${conflictLatestItem.version}) 재확정`}
+                    </Button>
+                    {onSyncLatestItem && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => onSyncLatestItem(conflictLatestItem)}
+                      >
+                        서버 최신값으로 동기화
+                      </Button>
+                    )}
+                  </div>
+                ) : onSyncLatest ? (
+                  <Button variant="secondary" size="sm" onClick={onSyncLatest}>
+                    최신 목록 다시 불러오기
+                  </Button>
+                ) : undefined
               ) : undefined
             }
           >
-            {submitError}
+            <div>{submitError}</div>
+            {isVersionConflict && conflictLatestItem && (
+              <div style={{ marginTop: 6 }}>
+                <strong>
+                  서버 최신 만료일 (v{conflictLatestItem.version}):
+                </strong>{' '}
+                {conflictLatestItem.definition.baseDate}
+              </div>
+            )}
           </InlineCallout>
         )}
       </form>
