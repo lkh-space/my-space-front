@@ -4,7 +4,7 @@ import {
   collectMandatoryPrecacheUrls,
   computeDeterministicHash,
   type MinimalBundleEntry,
-} from './src/shared/pwa/offlinePolicy';
+} from './src/shared/pwa/offlinePolicy.ts';
 
 /**
  * 프로덕션 빌드 시 App Shell과 필수 오프라인 도구(FN-016~FN-023) 자산을 추출해

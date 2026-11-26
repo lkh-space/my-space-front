@@ -290,7 +290,6 @@ export const MarkdownDetailView: React.FC<MarkdownDetailViewProps> = ({
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewRef.current, doc.content);
       if (sessionGenRef.current !== capturedGen) return;
-      console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
       await exportDocumentPdf(doc.id, assets, `${doc.title || 'document'}.pdf`);
       if (sessionGenRef.current !== capturedGen) return;
       showToast('PDF 파일이 성공적으로 다운로드되었습니다.');

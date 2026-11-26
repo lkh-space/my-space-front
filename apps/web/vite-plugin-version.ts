@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { generateVersionInfo } from './src/shared/utils/version';
+import { generateVersionInfo } from './src/shared/utils/version.ts';
 
 /**
  * 프론트엔드 버전 메타데이터를 서빙 및 생성하는 Vite 플러그인

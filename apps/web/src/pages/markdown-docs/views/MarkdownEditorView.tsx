@@ -383,7 +383,6 @@ export const MarkdownEditorView: React.FC = () => {
       setIsExportingPdf(true);
       const assets = await captureRenderedAssets(previewContainerRef.current, content);
       if (sessionGenRef.current !== capturedGen) return;
-      console.log('[PDF Export] 캡처 완료된 그래픽 자산:', assets);
       await exportDocumentPdf(id, assets, `${title || 'document'}.pdf`);
       if (sessionGenRef.current !== capturedGen) return;
       toast?.showToast({

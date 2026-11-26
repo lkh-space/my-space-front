@@ -115,7 +115,6 @@ export function startNativeSpeechRecognition(
 
   recognition.onstart = () => {
     finalTranscriptAccumulator = '';
-    console.log('[Web Speech STT] 음성 인식 청취 시작 (마이크 활성화)');
     options.onStart?.();
   };
 
@@ -128,7 +127,6 @@ export function startNativeSpeechRecognition(
 
       if (result.isFinal) {
         finalTranscriptAccumulator += (finalTranscriptAccumulator ? ' ' : '') + text.trim();
-        console.log('[Web Speech STT] 확정 전사:', finalTranscriptAccumulator);
         options.onFinalText?.(finalTranscriptAccumulator);
       } else {
         interim += text;
@@ -139,7 +137,6 @@ export function startNativeSpeechRecognition(
       const fullInterim = finalTranscriptAccumulator
         ? `${finalTranscriptAccumulator} ${interim}`
         : interim;
-      console.log('[Web Speech STT] 중간 전사(Interim):', fullInterim);
       options.onInterimText?.(fullInterim);
     }
   };
